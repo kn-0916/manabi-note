@@ -27,6 +27,23 @@
     cave:  { n: "どうくつ", sky: ["#1c1a24", "#37323f"], hill: "#4a4357", hill2: "#3a3446", cloud: "#554d63", hud: "#ffffff" }
   };
 
+  // 個性(キャラごとの特技)
+  var ABILITIES = [
+    { t: "", n: "なし" },
+    { t: "coin_heal", n: "コインでHP回復" },
+    { t: "ghost", n: "透明になる(ボタン)" },
+    { t: "double_jump", n: "2段ジャンプ" },
+    { t: "magnet", n: "コインを引き寄せる" }
+  ];
+  function abilityText(ab) {
+    if (!ab || !ab.type) return "なし";
+    if (ab.type === "coin_heal") return "コインを" + (ab.every || 10) + "枚ひろうごとに、HPが1回復する";
+    if (ab.type === "ghost") return "ボタンで" + (ab.sec || 5) + "秒間、透明になる(てきやトゲのダメージを受けない)。つぎに使えるまで" + (ab.cd || 12) + "秒";
+    if (ab.type === "double_jump") return "空中で、もう1回ジャンプできる";
+    if (ab.type === "magnet") return "近くのコインを、自動でひろう";
+    return "なし";
+  }
+
   function solid(ch) { return ch === "#" || ch === "B" || ch === "?" || ch === "x"; }
   function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
 
@@ -203,6 +220,11 @@
       ".mg-land .mg-ctl{position:absolute;left:0;right:0;bottom:0;background:transparent;pointer-events:none;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}" +
       ".mg-land .mg-ctl button{pointer-events:auto}" +
       ".mg-dpad{display:flex;gap:14px}" +
+      ".mg-act{display:flex;align-items:center;gap:14px}" +
+      ".mg-b.skill{position:relative;overflow:hidden;width:72px;height:72px;background:rgba(124,77,214,.72);border-color:rgba(255,255,255,.8);font-weight:800;font-size:12px;color:#fff;--cd:0}" +
+      ".mg-b.skill:after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--cd) * 100%);background:rgba(0,0,0,.55);pointer-events:none}" +
+      ".mg-b.skill span{position:relative;z-index:1}" +
+      ".mg-b.skill.on{background:rgba(170,120,255,.95);box-shadow:0 0 0 3px rgba(255,255,255,.7)}" +
       ".mg-b{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;touch-action:none;-webkit-tap-highlight-color:transparent}" +
       ".mg-b.on{background:rgba(255,255,255,.5)}" +
       ".mg-b.jump{width:92px;height:92px;background:rgba(34,80,216,.7);border-color:rgba(255,255,255,.8);font-weight:800;font-size:13px;gap:2px}" +
@@ -236,7 +258,12 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
-    var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7, JUMP = -9.6, STOMP = -6.8, CUT = -3.2;
+    var maxLives = clamp(Math.round(opts.lives || 3), 1, 9);
+    var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, 9);
+    var sMul = 0.7 + 0.06 * spdLv, jMul = 0.8 + 0.04 * jmpLv;
+    var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
+    var gSec = clamp(ab.sec || 5, 1, 15), gCd = clamp(ab.cd || 12, gSec, 60), hEvery = clamp(Math.round(ab.every || 10), 1, 100), mRad = clamp(ab.radius || 2.5, 1, 5) * TS;
+    var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -9.6 * jMul, STOMP = -6.8, CUT = -3.2;
 
     var root = document.createElement("div");
     root.className = "mg-root" + (opts.fixed === false ? " mg-abs" : "");
@@ -247,11 +274,13 @@
       '<div class="mg-ctl"><div class="mg-dpad">' +
       '<button class="mg-b" data-k="left" aria-label="左へ">' + svgArrow("M15 5l-7 7 7 7") + '</button>' +
       '<button class="mg-b" data-k="right" aria-label="右へ">' + svgArrow("M9 5l7 7-7 7") + '</button></div>' +
-      '<button class="mg-b jump" data-k="jump" aria-label="ジャンプ">' + svgArrow("M6 14l6-6 6 6") + '<span>ジャンプ</span></button></div>';
+      '<div class="mg-act">' + (abType === "ghost" ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t">' + (hero && hero.skillLabel || "とうめい") + '</span></button>' : "") +
+      '<button class="mg-b jump" data-k="jump" aria-label="ジャンプ">' + svgArrow("M6 14l6-6 6 6") + '<span>ジャンプ</span></button></div></div>';
     parent.appendChild(root);
     var stageEl = root.querySelector(".mg-stage"), cv = root.querySelector(".mg-cv"), ctx = cv.getContext("2d");
 
-    var inp = { left: false, right: false, jump: false, jp: false };
+    var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false };
+    var ghostT = 0, abCd = 0, skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
@@ -267,7 +296,7 @@
         else if (c === "o" || c === "?") totalCoins++;
       }
       p = { x: startPt.x, y: startPt.y, w: 24, h: 28, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false };
-      state = "play"; deadT = 0; clearT = 0;
+      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)) };
     }
 
@@ -304,9 +333,18 @@
     function bump(tx, ty) {
       fx.push({ k: "bump", x: tx, y: ty, t: 0 });
       if (grid[ty][tx] === "?") {
-        grid[ty][tx] = "x"; coins++;
-        fx.push({ k: "coin", x: tx * TS + TS / 2, y: ty * TS - 4, t: 0 });
+        grid[ty][tx] = "x"; gainCoin(tx * TS + TS / 2, ty * TS - 4);
       }
+    }
+
+    function gainCoin(x, y) {
+      coins++; fx.push({ k: "coin", x: x, y: y, t: 0 });
+      if (abType === "coin_heal" && coins % hEvery === 0 && lives < maxLives) { lives++; fx.push({ k: "heal", x: p.x + p.w / 2, y: p.y, t: 0 }); }
+    }
+    function useAbility() {
+      if (state !== "play" || abType !== "ghost" || abCd > 0) return;
+      ghostT = Math.round(gSec * 60); abCd = Math.round(gCd * 60);
+      fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2 - 8, t: 0 });
     }
 
     function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
@@ -323,8 +361,11 @@
     }
 
     function stepPlayer() {
+      if (ghostT > 0) ghostT--;
+      if (abCd > 0) abCd--;
+      if (inp.sk) { inp.sk = false; useAbility(); }
       var L = inp.left, R = inp.right;
-      var ax = p.ground ? 0.34 : 0.24;
+      var ax = (p.ground ? 0.34 : 0.24) * ACC;
       if (L && !R) { p.vx -= ax; p.face = -1; }
       else if (R && !L) { p.vx += ax; p.face = 1; }
       else { var f = p.ground ? 0.32 : 0.08; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
@@ -332,8 +373,9 @@
 
       if (inp.jp) { p.jbuf = 7; inp.jp = false; }
       if (p.jbuf > 0) p.jbuf--;
-      if (p.ground) p.coyote = 7; else if (p.coyote > 0) p.coyote--;
+      if (p.ground) { p.coyote = 7; p.air2 = false; } else if (p.coyote > 0) p.coyote--;
       if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = false; p.coyote = 0; p.jbuf = 0; p.jumping = true; }
+      else if (p.jbuf > 0 && abType === "double_jump" && !p.ground && !p.air2) { p.vy = JUMP * 0.92; p.air2 = true; p.jbuf = 0; p.jumping = true; fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h, t: 0 }); }
       if (!inp.jump && p.jumping && p.vy < CUT) p.vy = CUT;
       p.vy = Math.min(p.vy + GRAV, MAXFALL);
 
@@ -345,14 +387,24 @@
       if (p.x > W * TS - p.w) p.x = W * TS - p.w;
       if (p.y > ROWS * TS + 40) { die(); return; }
 
+      // コインを引き寄せる
+      if (abType === "magnet") {
+        var pcx = p.x + p.w / 2, pcy = p.y + p.h / 2, rr2 = Math.ceil(mRad / TS) + 1, tx0 = Math.floor(pcx / TS) - rr2, ty0 = Math.floor(pcy / TS) - rr2;
+        for (var my = ty0; my <= ty0 + 2 * rr2; my++) for (var mx = tx0; mx <= tx0 + 2 * rr2; mx++) {
+          if (tile(mx, my) === "o") {
+            var ddx = mx * TS + TS / 2 - pcx, ddy = my * TS + TS / 2 - pcy;
+            if (ddx * ddx + ddy * ddy <= mRad * mRad) { grid[my][mx] = "."; gainCoin(mx * TS + TS / 2, my * TS + TS / 2); }
+          }
+        }
+      }
       // ひろう・ふれる
       var l = Math.floor(p.x / TS), r = Math.floor((p.x + p.w - 1) / TS), t = Math.floor(p.y / TS), b = Math.floor((p.y + p.h - 1) / TS);
       for (var ty = t; ty <= b; ty++) for (var tx = l; tx <= r; tx++) {
         var c = tile(tx, ty);
-        if (c === "o") { grid[ty][tx] = "."; coins++; fx.push({ k: "coin", x: tx * TS + TS / 2, y: ty * TS + TS / 2, t: 0 }); }
+        if (c === "o") { grid[ty][tx] = "."; gainCoin(tx * TS + TS / 2, ty * TS + TS / 2); }
         else if (c === "^") {
           var sp = { x: tx * TS + 5, y: ty * TS + 16, w: TS - 10, h: TS - 16 };
-          if (overlap({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 3 }, sp)) { die(); return; }
+          if (ghostT <= 0 && overlap({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 3 }, sp)) { die(); return; }
         }
         else if (c === "G") { clear(); return; }
       }
@@ -372,7 +424,7 @@
         e.ground = false;
         e.y += e.vy; resolveY(e, false);
         if (e.y > ROWS * TS + 100) { enemies.splice(i, 1); continue; }
-        if (state === "play" && overlap(p, e)) {
+        if (state === "play" && ghostT <= 0 && overlap(p, e)) {
           if (p.vy > 0.5 && (p.y + p.h - e.y) <= 14) {
             e.dead = 22; p.vy = inp.jump ? -9 : STOMP; p.jumping = true;
             fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 });
@@ -440,6 +492,8 @@
       if (state === "dead" || state === "clear" || state === "play" || state === "over") {
         var py = p.y;
         if (state === "dead") { ctx.globalAlpha = 0.95; }
+        else if (ghostT > 0) ctx.globalAlpha = ghostT < 60 && Math.floor(ghostT / 6) % 2 ? 0.7 : 0.3;
+        if (abType === "magnet" && state === "play") { ctx.save(); ctx.globalAlpha = 0.13; ctx.fillStyle = "#f5b800"; ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, mRad, 0, 7); ctx.fill(); ctx.restore(); }
         if (heroImg && heroOk && heroImg.naturalWidth) {
           var ih = 44, iw = Math.min(56, ih * heroImg.naturalWidth / heroImg.naturalHeight);
           var run2 = p.ground && Math.abs(p.vx) > 0.3 ? Math.sin(frames / 2.5) * 1.6 : 0;
@@ -451,6 +505,7 @@
       // コインのとびだし・つぶれた煙
       fx.forEach(function (f) {
         if (f.k === "coin") { ctx.fillStyle = "rgba(245,184,0," + (1 - f.t / 30) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y - f.t * 1.4, 7, 0, 7); ctx.fill(); }
+        else if (f.k === "heal") { ctx.fillStyle = "rgba(46,204,113," + (1 - f.t / 30) + ")"; ctx.font = "800 14px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("HP +1", f.x, f.y - 8 - f.t * 1.2); }
         else if (f.k === "pop") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y + 8, 4 + f.t * 0.7, 0, 7); ctx.stroke(); }
       });
       ctx.restore();
@@ -459,12 +514,18 @@
       ctx.fillStyle = theme.hud; ctx.font = "800 15px system-ui,-apple-system,sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
       ctx.fillStyle = "#f5b800"; ctx.beginPath(); ctx.arc(20, 24, 8, 0, 7); ctx.fill();
       ctx.fillStyle = theme.hud; ctx.fillText(coins + " / " + totalCoins, 34, 25);
-      for (var h = 0; h < (opts.lives || 3); h++) {
+      for (var h = 0; h < maxLives; h++) {
         ctx.globalAlpha = h < lives ? 1 : 0.25;
         ctx.fillStyle = heroCol; ctx.beginPath(); ctx.arc(20 + h * 20, 50, 7, 0, 7); ctx.fill();
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = theme.hud; ctx.textAlign = "center"; ctx.fillText(fmt(frames / 60), Math.min(viewW / 2, viewW - 110), 25);
+      if (skillBtn) {
+        skillBtn.style.setProperty("--cd", abCd > 0 ? (abCd / (gCd * 60)).toFixed(3) : "0");
+        skillBtn.classList.toggle("on", ghostT > 0);
+        var tx2 = ghostT > 0 ? Math.ceil(ghostT / 60) + "秒" : abCd > 0 ? Math.ceil(abCd / 60) : (hero && hero.skillLabel || "とうめい");
+        if (skillTxt && skillTxt.textContent !== String(tx2)) skillTxt.textContent = tx2;
+      }
     }
 
     /* ---------- 画面の大きさ ---------- */
@@ -497,7 +558,7 @@
       });
     }
     function exit() { api.destroy(); opts.onExit && opts.onExit(); }
-    function retry() { lives = opts.lives || 3; deaths = 0; closeOverlay(); build(); paused = false; }
+    function retry() { lives = maxLives; deaths = 0; closeOverlay(); build(); paused = false; }
 
     function showClear() {
       var r = result, best = opts.best;
@@ -514,7 +575,7 @@
       });
     }
     function showOver() {
-      var ov = showCard('<h2>ゲームオーバー</h2><p>ミスが' + (opts.lives || 3) + '回になりました。もう一度、ちょうせんしよう。</p><button class="pri" data-a="again">もう一度あそぶ</button><button data-a="back">もどる</button>');
+      var ov = showCard('<h2>ゲームオーバー</h2><p>ミスが' + maxLives + '回になりました。もう一度、ちょうせんしよう。</p><button class="pri" data-a="again">もう一度あそぶ</button><button data-a="back">もどる</button>');
       opts.onOver && opts.onOver({ deaths: deaths });
       bindBtns(ov, { again: retry, back: exit });
     }
@@ -527,8 +588,8 @@
     function doResume() { if (!paused) return; paused = false; closeOverlay(); last = 0; }
 
     /* ---------- 入力 ---------- */
-    var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump" };
-    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else inp[k] = down; }
+    var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump", x: "skill", X: "skill", e: "skill", E: "skill", Shift: "skill" };
+    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else if (k === "skill") { if (down && !inp.skill) inp.sk = true; inp.skill = down; } else inp[k] = down; }
     function onKey(e, down) {
       var k = keymap[e.key];
       if (k) { e.preventDefault(); setKey(k, down); }
@@ -563,7 +624,7 @@
       draw();
     }
 
-    lives = opts.lives || 3; deaths = 0;
+    lives = maxLives; deaths = 0;
     layout(); build();
     draw();
     if (!opts.manual) raf = requestAnimationFrame(loop);
@@ -580,10 +641,10 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, paused: paused, viewW: viewW, scale: scale, result: result }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn }; }
     };
     return api;
   }
 
-  window.ManabiGame = { TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, validate: validate, sample: sample, drawTile: drawTile, play: play };
+  window.ManabiGame = { ABILITIES: ABILITIES, abilityText: abilityText, STAT_MAX: 9, TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, validate: validate, sample: sample, drawTile: drawTile, play: play };
 })();
