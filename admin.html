@@ -165,7 +165,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -217,9 +217,45 @@ function gcEdit(t,ranks,chars){
     }
   })
 }
+async function gmEnemies(){
+  const r=await c.from("game_enemies").select("*").order("sort");
+  if(r.error){q(gmChips("enemies")+'<h2>てきの登録</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_enemies.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
+  const list=r.data||[];
+  q(`${gmChips("enemies")}<div class="row"><h2 class="grow">てきの登録</h2><button class="btn pri" id="enNew">てきを追加</button></div>
+<p class="mut small">ここで登録した「てき」が、ステージを作る画面の部品に出ます。画像は、背景が透明で、<b>左向き</b>の絵がおすすめです(右へ進むときは、自動で左右が反転します)。すばやさは、5がふつうです。ステージには、使ったてきの写しが入るので、あとからここで消しても、作ったステージは変わりません。画像や速さを直したときは、ステージを開いて、保存しなおすと反映されます。</p>
+<div class="wrap"><table><thead><tr><th>画像</th><th>名前</th><th>すばやさ</th><th>並び</th><th></th></tr></thead><tbody>${list.length?list.map(x=>`<tr><td>${x.img?`<img src="${o(st(x.img))}" alt="" style="width:44px;height:44px;object-fit:contain;display:block">`:'<span class="mut small">なし</span>'}</td><td>${o(x.name)}</td><td>${x.speed}</td><td>${x.sort}</td><td style="white-space:nowrap"><button class="btn sm" data-ene="${o(x.id)}">編集</button> <button class="btn sm bad" data-end="${o(x.id)}">削除</button></td></tr>`).join(""):'<tr><td colspan="5" class="mut">まだてきがいません</td></tr>'}</tbody></table></div>`);
+  d("#enNew").onclick=()=>enEdit(null,list);
+  d("#main").onclick=e=>{
+    const cvb=e.target.closest("[data-gmv]");if(cvb){GMV=cvb.dataset.gmv;C.game();return}
+    const eb=e.target.closest("[data-ene]"),db=e.target.closest("[data-end]");
+    if(eb){const row=list.find(z=>z.id===eb.dataset.ene);row&&enEdit(row,list);return}
+    if(db){const row=list.find(z=>z.id===db.dataset.end);row&&L("「"+row.name+"」を削除します。作ったステージの中の、このてきは、そのまま残ります。よろしいですか?",async()=>{if(row.img)try{await c.storage.from("pets").remove([row.img])}catch{}await S(()=>c.from("game_enemies").delete().eq("id",row.id).select("id"),"削除しました")&&gmEnemies()})}
+  }
+}
+function enEdit(t,list){
+  const ad=!t;
+  D(`<h3 style="margin-top:0">${ad?"てきを追加":"てきを編集"}</h3><div class="row" style="flex-direction:column;align-items:stretch">
+  <input class="in" id="enn" placeholder="名前" maxlength="20" value="${o(t?t.name:"")}">
+  <div class="row"><label class="small grow">すばやさ(1〜9・5がふつう)<input class="in" id="ens" type="number" min="1" max="9" value="${t?t.speed:5}"></label><label class="small grow">並び順<input class="in" id="eno" type="number" value="${t?t.sort:list.length+1}"></label></div>
+  <div class="row"><img id="pv" alt="" style="width:64px;height:64px;object-fit:contain;${t&&t.img?"":"display:none"}" ${t&&t.img?`src="${o(st(t.img))}"`:""}><input type="file" id="pf" accept="image/*"></div>${bgCtl()}</div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>やめる</button><button class="btn pri" data-y>保存</button></div>`,n=>{
+    dzAttach(n,n.querySelector("#pf"));
+    n.querySelector("#pf").onchange=async()=>{const e=n.querySelector("#pf").files[0];if(!e)return;const s=n.querySelector("#pv");if(s.style.display="",!BG.on){s.src=URL.createObjectURL(e);return}try{const bl=await kt(e);s.src=URL.createObjectURL(bl),BG.msg&&v(BG.msg)}catch{s.src=URL.createObjectURL(e)}};
+    bgBind(n,()=>{const e=n.querySelector("#pf").files[0];e&&n.querySelector("#pf").onchange()});
+    n.querySelector("[data-x]").onclick=_;
+    n.querySelector("[data-y]").onclick=async()=>{
+      const nm=d("#enn").value.trim();if(!nm){v("名前を入力してください");return}
+      const sp=+d("#ens").value,i={name:nm,speed:Math.min(9,Math.max(1,Math.round(isFinite(sp)&&sp!==0?sp:5))),sort:+d("#eno").value||0},fl=d("#pf").files[0];
+      _();
+      if(fl){v("画像をアップロードしています");try{const u=await kt(fl);BG.msg&&v(BG.msg+"(元の画像のまま保存します)");const ext=u.type==="image/png"?"png":"webp",pth="ge-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
+      await S(()=>ad?c.from("game_enemies").insert(i).select("id"):c.from("game_enemies").update(i).eq("id",t.id).select("id"),"保存しました")&&gmEnemies()
+    }
+  })
+}
 const GM_SOL=ch=>"#B?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
+  if(GMV==="enemies"){await gmEnemies();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
@@ -236,10 +272,23 @@ C.game=async()=>{
     if(act==="del")L("「"+row.name+"」を削除します。もとにもどせません。よろしいですか?",async()=>{const rs=await c.from("game_stages").delete().eq("id",id);v(rs.error?"削除できませんでした":"削除しました");C.game()},"削除")
   }
 };
-function gmEdit(row,all){
+async function gmEdit(row,all){
   const GG=window.ManabiGame;
   if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
   const CELL=28,NR=GG.ROWS;
+  let lib=[],chs=[];try{const[le,lc]=await Promise.all([c.from("game_enemies").select("*").order("sort"),c.from("game_chars").select("*").order("sort")]);lib=le.error?[]:(le.data||[]);chs=lc.error?[]:(lc.data||[])}catch{}
+  const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed}:{id:df.id,name:df.name,img:df.img,speed:df.speed}})}
+  const imgs={},loadImg=pth=>{if(!pth)return null;if(!imgs[pth]){const im=new Image;im.onload=()=>{draw(),palImgs()},im.src=st(pth),imgs[pth]=im}return imgs[pth]};
+  const okImg=im=>im&&im.complete&&im.naturalWidth?im:null;
+  const eMap=()=>{const m={};Object.keys(edefs).forEach(dg=>{m[dg]={imgEl:okImg(loadImg(edefs[dg].img))}});return m};
+  let warned=!1;
+  const usedDigits=()=>{const s=new Set;rows.forEach(r=>r.forEach(cc=>{cc>="1"&&cc<="8"&&s.add(cc)}));return s};
+  const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
+  const heroOpts='<option value="">ふつうの青いキャラ</option>'+chs.map(z=>`<option value="${o(z.id)}">${o(z.name)}${z.starter?"(スターター)":""}</option>`).join("");
+  let heroId="";try{heroId=localStorage.getItem("admin.gmHero")||""}catch{}
+  const heroChar=()=>chs.find(z=>z.id===heroId)||null;
+  const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{}}:null};
+  const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
   const W=()=>rows[0].length,snap=()=>{hist.push(rows.map(r=>r.join("")));hist.length>60&&hist.shift()};
   const nextSort=(all||[]).reduce((m,z)=>Math.max(m,z.sort),0)+1;
@@ -248,7 +297,8 @@ function gmEdit(row,all){
 <label class="small">名前<input class="in" id="geName" maxlength="40" value="${o(row?row.name:"")}" placeholder="例: 1-1 はじまりの草原"></label>
 <label class="small">並び順(小さい順に出ます)<input class="in" id="geSort" type="number" value="${row?row.sort:nextSort}"></label>
 <label class="small">背景<select class="in" id="geTheme">${Object.keys(GG.THEMES).map(k=>`<option value="${k}"${k===theme?" selected":""}>${GG.THEMES[k].n}</option>`).join("")}</select></label>
-<label class="small">はば(${GG.MINW}〜${GG.MAXW}マス)<span class="row" style="gap:6px"><input class="in" id="geW" type="number" min="${GG.MINW}" max="${GG.MAXW}" value="${rows[0].length}"><button class="btn sm" id="geWset">変える</button></span></label></div>
+<label class="small">はば(${GG.MINW}〜${GG.MAXW}マス)<span class="row" style="gap:6px"><input class="in" id="geW" type="number" min="${GG.MINW}" max="${GG.MAXW}" value="${rows[0].length}"><button class="btn sm" id="geWset">変える</button></span></label>
+<label class="small">テストプレイで使うキャラ<select class="in" id="geHero">${heroOpts}</select></label></div>
 <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="gePub"${row&&row.published?" checked":""}> 公開する(アプリの「ゲーム」に出します)</label></div>
 <div class="card" style="margin-top:10px;padding:12px"><div id="gePal" class="row" style="gap:6px;flex-wrap:wrap"></div>
 <p class="small mut" id="geHint" style="margin:8px 0"></p>
@@ -257,26 +307,30 @@ function gmEdit(row,all){
 <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="geUndo">ひとつもどす</button><button class="btn" id="geGround">地面をひく</button><button class="btn" id="geClear">ぜんぶ消す</button><span class="grow"></span><button class="btn" id="geTest">テストプレイ</button><button class="btn pri" id="geSave">保存</button></div></div>`);
   const cv=d("#geCv"),gx=cv.getContext("2d");
   const draw=()=>{
-    const w=W(),th=GG.THEMES[theme]||GG.THEMES.day;cv.width=w*CELL;cv.height=NR*CELL;
+    const w=W(),th=GG.THEMES[theme]||GG.THEMES.day,EM=eMap(),HI=heroImgEl();cv.width=w*CELL;cv.height=NR*CELL;
     const gr=gx.createLinearGradient(0,0,0,cv.height);gr.addColorStop(0,th.sky[0]);gr.addColorStop(1,th.sky[1]);gx.fillStyle=gr;gx.fillRect(0,0,cv.width,cv.height);
     gx.strokeStyle="rgba(0,0,0,.09)";gx.lineWidth=1;
     for(let i=0;i<=w;i++){gx.beginPath();gx.moveTo(i*CELL+.5,0);gx.lineTo(i*CELL+.5,cv.height);gx.stroke()}
     for(let j=0;j<=NR;j++){gx.beginPath();gx.moveTo(0,j*CELL+.5);gx.lineTo(cv.width,j*CELL+.5);gx.stroke()}
-    for(let yy=0;yy<NR;yy++)for(let xx=0;xx<w;xx++){const ch=rows[yy][xx];if(ch===".")continue;GG.drawTile(gx,ch,xx*CELL,yy*CELL,CELL,th,{top:!(yy>0&&GM_SOL(rows[yy-1][xx])),flag:!(ch==="G"&&yy>0&&rows[yy-1][xx]==="G")})}
+    for(let yy=0;yy<NR;yy++)for(let xx=0;xx<w;xx++){const ch=rows[yy][xx];if(ch===".")continue;GG.drawTile(gx,ch,xx*CELL,yy*CELL,CELL,th,{top:!(yy>0&&GM_SOL(rows[yy-1][xx])),flag:!(ch==="G"&&yy>0&&rows[yy-1][xx]==="G"),enemies:EM,heroImg:HI})}
     gx.fillStyle=th.hud;gx.font="10px sans-serif";gx.textBaseline="top";gx.textAlign="left";
     for(let i=0;i<w;i+=10)gx.fillText(String(i+1),i*CELL+3,2);
   };
   const pal=d("#gePal");
-  pal.innerHTML=GG.TILES.map(t=>`<button class="btn${t.c===tool?" pri":""}" data-t="${o(t.c)}" style="padding:4px 6px;display:grid;gap:2px;justify-items:center;min-width:64px"><canvas width="36" height="36"></canvas><span class="small">${t.n}</span></button>`).join("");
-  [...pal.querySelectorAll("button")].forEach(b=>{const k=b.dataset.t,pc=b.querySelector("canvas").getContext("2d");GG.drawTile(pc,k,2,2,32,GG.THEMES.day,{eraser:!0,top:!0})});
-  const hint=()=>{const t=GG.TILES.find(z=>z.c===tool);d("#geHint").textContent="えらんでいるタイル: "+(t?t.n:"")};
+  const palHtml=()=>GG.TILES.map(t=>`<button class="btn${t.c===tool?" pri":""}" data-t="${o(t.c)}" style="padding:4px 6px;display:grid;gap:2px;justify-items:center;min-width:64px"><canvas width="36" height="36"></canvas><span class="small">${t.n}</span></button>`).join("")+lib.map(z=>`<button class="btn${"E:"+z.id===tool?" pri":""}" data-t="E:${o(z.id)}" style="padding:4px 6px;display:grid;gap:2px;justify-items:center;min-width:64px"><canvas width="36" height="36"></canvas><span class="small">${o(z.name)}</span></button>`).join("")+(lib.length?"":'<span class="small mut" style="align-self:center">「てき」タブで登録したてきが、ここに出ます</span>');
+  const palImgs=()=>{[...pal.querySelectorAll("button")].forEach(b=>{const k=b.dataset.t,pc=b.querySelector("canvas").getContext("2d");pc.clearRect(0,0,36,36);if(k.startsWith("E:")){const lb=lib.find(z=>z.id===k.slice(2));GG.drawTile(pc,"1",2,2,32,GG.THEMES.day,{enemies:{"1":{imgEl:lb?okImg(loadImg(lb.img)):null}}})}else GG.drawTile(pc,k,2,2,32,GG.THEMES.day,{eraser:!0,top:!0})})};
+  pal.innerHTML=palHtml();palImgs();
+  const hint=()=>{const t=GG.TILES.find(z=>z.c===tool),lb=tool.startsWith("E:")?lib.find(z=>z.id===tool.slice(2)):null;d("#geHint").textContent="えらんでいるタイル: "+(lb?"てき「"+lb.name+"」":t?t.n:"")};
   pal.onclick=e=>{const b=e.target.closest("[data-t]");if(!b)return;tool=b.dataset.t;[...pal.querySelectorAll("button")].forEach(z=>z.classList.toggle("pri",z===b));hint()};
+  d("#geHero").value=chs.some(z=>z.id===heroId)?heroId:"";
+  d("#geHero").onchange=e=>{heroId=e.target.value;try{localStorage.setItem("admin.gmHero",heroId)}catch{}draw()};
   hint();draw();
+  const tch=()=>erase?".":tool.startsWith("E:")?digitFor(tool.slice(2)):tool;
   const cellOf=e=>{const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/(r.width/W())),Math.floor((e.clientY-r.top)/(r.height/NR))]};
   const put=(cx,cy,ch)=>{if(cx<0||cy<0||cx>=W()||cy>=NR||rows[cy][cx]===ch)return;if(ch==="S")rows.forEach(r=>{r.forEach((cc,i)=>{cc==="S"&&(r[i]=".")})});rows[cy][cx]=ch};
   const line=(a,b,ch)=>{const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1);for(let i=0;i<=n;i++)put(Math.round(a[0]+(b[0]-a[0])*i/n),Math.round(a[1]+(b[1]-a[1])*i/n),ch)};
-  cv.onpointerdown=e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}snap();painting=!0;erase=e.button===2;const cc=cellOf(e);lastCell=cc;put(cc[0],cc[1],erase?".":tool);draw()};
-  cv.onpointermove=e=>{if(!painting)return;const cc=cellOf(e);if(cc[0]===lastCell[0]&&cc[1]===lastCell[1])return;const ch=erase?".":tool;if(ch==="S"){put(cc[0],cc[1],ch)}else line(lastCell,cc,ch);lastCell=cc;draw()};
+  cv.onpointerdown=e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}snap();painting=!0;erase=e.button===2;warned=!1;const cc=cellOf(e);lastCell=cc;const ch0=tch();ch0!==null&&put(cc[0],cc[1],ch0);draw()};
+  cv.onpointermove=e=>{if(!painting)return;const cc=cellOf(e);if(cc[0]===lastCell[0]&&cc[1]===lastCell[1])return;const ch=tch();if(ch===null)return;if(ch==="S"){put(cc[0],cc[1],ch)}else line(lastCell,cc,ch);lastCell=cc;draw()};
   cv.onpointerup=cv.onpointercancel=()=>{painting=!1};
   cv.oncontextmenu=e=>e.preventDefault();
   const setW=n=>{n=Math.max(GG.MINW,Math.min(GG.MAXW,parseInt(n,10)||W()));snap();const w=W();
@@ -288,8 +342,8 @@ function gmEdit(row,all){
   d("#geGround").onclick=()=>{snap();for(let y=NR-2;y<NR;y++)rows[y]=rows[y].map(()=>"#");draw()};
   d("#geClear").onclick=()=>L("ぜんぶ消します(「ひとつもどす」で、もどせます)。よろしいですか?",()=>{snap();rows=rows.map(r=>r.map(()=>"."));draw()},"消す");
   d("#geBack").onclick=()=>C.game();
-  const stage=()=>({rows:rows.map(r=>r.join("")),theme});
-  d("#geTest").onclick=()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}GG.play(document.body,sg,{lives:3,onExit(){},onClear(){}})};
+  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed})});return{rows:rws,theme,enemies:en}};
+  d("#geTest").onclick=()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,onExit(){},onClear(){}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
     const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}
