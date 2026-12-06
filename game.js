@@ -18,7 +18,7 @@
     { c: "S", n: "スタート" },
     { c: "G", n: "ゴール" }
   ];
-  var VALID = ".#B?oxx^eSG";
+  var VALID = ".#B?oxx^eSG12345678";
 
   var THEMES = {
     day:   { n: "昼",       sky: ["#8fd3ff", "#e6f6ff"], hill: "#9fe3a1", hill2: "#7ccf88", cloud: "#ffffff", hud: "#16324f" },
@@ -107,7 +107,15 @@
 
   function dot(ctx, x, y, r) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
 
-  function drawEnemy(ctx, x, y, w, h, t, squash) {
+  function drawEnemy(ctx, x, y, w, h, t, squash, img, face) {
+    if (img && img.naturalWidth) {
+      var ih = Math.max(h + 10, 30), iw = Math.min(56, ih * img.naturalWidth / img.naturalHeight);
+      ctx.save(); ctx.translate(x + w / 2, y + h + 1);
+      if (face > 0) ctx.scale(-1, 1);
+      if (squash) ctx.scale(1, 0.3);
+      ctx.drawImage(img, -iw / 2, -ih, iw, ih); ctx.restore();
+      return;
+    }
     ctx.save();
     if (squash) {
       ctx.fillStyle = "#d94a4a"; rr(ctx, x, y + h - 8, w, 8, 4); ctx.fill();
@@ -192,9 +200,18 @@
       }
     } else if (ch === "S") {
       ctx.fillStyle = "rgba(34,80,216,.18)"; ctx.fillRect(1, 1, TS - 2, TS - 2);
-      drawHero(ctx, 4, 2, 24, 28, 1, 0, true, 0);
+      if (o.heroImg && o.heroImg.naturalWidth) {
+        var hh = 30, hw = Math.min(TS - 2, hh * o.heroImg.naturalWidth / o.heroImg.naturalHeight);
+        ctx.drawImage(o.heroImg, (TS - hw) / 2, TS - hh - 1, hw, hh);
+      } else drawHero(ctx, 4, 2, 24, 28, 1, 0, true, 0);
     } else if (ch === "e") {
       drawEnemy(ctx, 3, 8, 26, 22, 0, false);
+    } else if (ch >= "1" && ch <= "8") {
+      var ed = o.enemies && o.enemies[ch];
+      if (ed && ed.imgEl && ed.imgEl.naturalWidth) {
+        var eh = 28, ew = Math.min(TS - 2, eh * ed.imgEl.naturalWidth / ed.imgEl.naturalHeight);
+        ctx.drawImage(ed.imgEl, (TS - ew) / 2, TS - eh - 1, ew, eh);
+      } else drawEnemy(ctx, 3, 8, 26, 22, 0, false);
     } else if (ch === ".") {
       // 消しゴム(エディタのパレットだけ)
       if (o.eraser) {
@@ -258,6 +275,16 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
+    var enemyDefs = stage.enemies && typeof stage.enemies === "object" ? stage.enemies : {}, enemyImgs = {};
+    Object.keys(enemyDefs).forEach(function (dg) {
+      var df = enemyDefs[dg];
+      if (df && df.img) {
+        var im = new Image();
+        im.onerror = function () { delete enemyImgs[dg]; };
+        im.src = opts.imgUrl ? opts.imgUrl(df.img) : df.img;
+        enemyImgs[dg] = im;
+      }
+    });
     var maxLives = clamp(Math.round(opts.lives || 3), 1, 9);
     var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, 9);
     var sMul = 0.7 + 0.06 * spdLv, jMul = 0.8 + 0.04 * jmpLv;
@@ -292,7 +319,11 @@
       for (var y = 0; y < ROWS; y++) for (var x = 0; x < W; x++) {
         var c = grid[y][x];
         if (c === "S") { startPt = { x: x * TS + (TS - 24) / 2, y: y * TS + TS - 28 }; grid[y][x] = "."; }
-        else if (c === "e") { enemies.push({ x: x * TS + 3, y: y * TS + TS - 22, w: 26, h: 22, vx: -0.8, vy: 0, dead: 0, ground: false }); grid[y][x] = "."; }
+        else if (c === "e" || (c >= "1" && c <= "8")) {
+          var edf = c === "e" ? null : enemyDefs[c], esp = clamp(Math.round(edf && edf.speed || 5), 1, 9);
+          enemies.push({ x: x * TS + 3, y: y * TS + TS - 22, w: 26, h: 22, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: c === "e" ? "" : c });
+          grid[y][x] = ".";
+        }
         else if (c === "o" || c === "?") totalCoins++;
       }
       p = { x: startPt.x, y: startPt.y, w: 24, h: 28, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false };
@@ -487,7 +518,7 @@
         drawTile(ctx, ch, tx * TS, ty * TS + yo, TS, theme, { top: !solid(tile(tx, ty - 1)), t: frames, ph: tx, flag: !(ch === "G" && tile(tx, ty - 1) === "G") });
       }
       // てき
-      enemies.forEach(function (e) { drawEnemy(ctx, e.x, e.y, e.w, e.h, frames + e.x, e.dead > 0); });
+      enemies.forEach(function (e) { drawEnemy(ctx, e.x, e.y, e.w, e.h, frames + e.x, e.dead > 0, e.ch && enemyImgs[e.ch], e.vx > 0 ? 1 : -1); });
       // 主人公
       if (state === "dead" || state === "clear" || state === "play" || state === "over") {
         var py = p.y;
