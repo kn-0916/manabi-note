@@ -4,7 +4,13 @@
 (function () {
   "use strict";
 
-  var TS = 32, ROWS = 12, MINW = 16, MAXW = 300;
+  var TS = 32, ROWS = 12, MINW = 16, MAXW = 300, JUMP_MAX = 40;
+  // ジャンプ力(1〜40)から、ジャンプの初速をきめる。9までは、これまでと同じ。10からは、1レベルごとに、高さが約7pxずつ増える。
+  function jumpVel(lv) {
+    if (lv <= 9) return 9.6 * (0.8 + 0.04 * lv);
+    var h9 = Math.pow(9.6 * 1.16, 2) / (2 * 0.55);
+    return Math.sqrt(2 * 0.55 * (h9 + 7 * (lv - 9)));
+  }
 
   // パレットに出すタイル(「x」は、たたいたあとのブロックで、ステージには置きません)
   var TILES = [
@@ -236,16 +242,19 @@
       ".mg-ctl{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:12px calc(18px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px));background:#0f1628}" +
       ".mg-land .mg-ctl{position:absolute;left:0;right:0;bottom:0;background:transparent;pointer-events:none;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}" +
       ".mg-land .mg-ctl button{pointer-events:auto}" +
-      ".mg-dpad{display:flex;gap:14px}" +
-      ".mg-act{display:flex;align-items:center;gap:14px}" +
-      ".mg-b.skill{position:relative;overflow:hidden;width:72px;height:72px;background:rgba(124,77,214,.72);border-color:rgba(255,255,255,.8);font-weight:800;font-size:12px;color:#fff;--cd:0}" +
+      ".mg-dpad{display:flex;gap:clamp(6px,2vw,14px)}" +
+      ".mg-act{display:flex;align-items:center;gap:clamp(6px,2vw,14px)}" +
+      ".mg-b.skill{position:relative;overflow:hidden;width:clamp(50px,15vw,72px);height:clamp(50px,15vw,72px);background:rgba(124,77,214,.72);border-color:rgba(255,255,255,.8);font-weight:800;font-size:12px;color:#fff;--cd:0}" +
       ".mg-b.skill:after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--cd) * 100%);background:rgba(0,0,0,.55);pointer-events:none}" +
-      ".mg-b.skill span{position:relative;z-index:1}" +
+      ".mg-b.skill span{position:relative;z-index:1;white-space:nowrap;font-size:clamp(9px,2.9vw,12px)}" +
       ".mg-b.skill.on{background:rgba(170,120,255,.95);box-shadow:0 0 0 3px rgba(255,255,255,.7)}" +
-      ".mg-b{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;touch-action:none;-webkit-tap-highlight-color:transparent}" +
+      ".mg-b{width:clamp(48px,15vw,68px);height:clamp(48px,15vw,68px);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.22);color:#fff;display:grid;place-items:center;touch-action:none;-webkit-tap-highlight-color:transparent}" +
       ".mg-b.on{background:rgba(255,255,255,.5)}" +
-      ".mg-b.jump{width:92px;height:92px;background:rgba(34,80,216,.7);border-color:rgba(255,255,255,.8);font-weight:800;font-size:13px;gap:2px}" +
+      ".mg-b.jump{width:clamp(64px,22vw,92px);height:clamp(64px,22vw,92px);background:rgba(34,80,216,.7);border-color:rgba(255,255,255,.8);font-weight:800;font-size:13px;gap:2px}" +
       ".mg-b.jump.on{background:rgba(75,120,238,.95)}" +
+      ".mg-b.hip{width:clamp(44px,14vw,60px);height:clamp(44px,14vw,60px);background:rgba(214,84,56,.74);border-color:rgba(255,255,255,.8);font-weight:800;font-size:9px;gap:0;line-height:1.1}" +
+      ".mg-b.hip.on{background:rgba(245,130,100,.95)}" +
+      ".mg-b.hip svg{width:22px;height:22px}" +
       ".mg-b svg{display:block}" +
       ".mg-ov{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(10,16,32,.55);padding:20px}" +
       ".mg-card{background:#fff;color:#16213b;border-radius:20px;padding:22px 20px;width:min(340px,100%);text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)}" +
@@ -286,11 +295,11 @@
       }
     });
     var maxLives = clamp(Math.round(opts.lives || 3), 1, 9);
-    var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, 9);
-    var sMul = 0.7 + 0.06 * spdLv, jMul = 0.8 + 0.04 * jmpLv;
+    var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, JUMP_MAX);
+    var sMul = 0.7 + 0.06 * spdLv, jVel = jumpVel(jmpLv), jMul = jVel / 9.6;
     var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
     var gSec = clamp(ab.sec || 5, 1, 15), gCd = clamp(ab.cd || 12, gSec, 60), hEvery = clamp(Math.round(ab.every || 10), 1, 100), mRad = clamp(ab.radius || 2.5, 1, 5) * TS;
-    var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -9.6 * jMul, STOMP = -6.8, CUT = -3.2;
+    var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -jVel, STOMP = -6.8, CUT = -3.2;
 
     var root = document.createElement("div");
     root.className = "mg-root" + (opts.fixed === false ? " mg-abs" : "");
@@ -302,11 +311,13 @@
       '<button class="mg-b" data-k="left" aria-label="左へ">' + svgArrow("M15 5l-7 7 7 7") + '</button>' +
       '<button class="mg-b" data-k="right" aria-label="右へ">' + svgArrow("M9 5l7 7-7 7") + '</button></div>' +
       '<div class="mg-act">' + (abType === "ghost" ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t">' + (hero && hero.skillLabel || "とうめい") + '</span></button>' : "") +
+      '<button class="mg-b hip" data-k="hip" aria-label="ヒップドロップ">' + svgArrow("M6 7l6 6 6-6M6 14l6 6 6-6") + '<span>ドロップ</span></button>' +
       '<button class="mg-b jump" data-k="jump" aria-label="ジャンプ">' + svgArrow("M6 14l6-6 6 6") + '<span>ジャンプ</span></button></div></div>';
     parent.appendChild(root);
     var stageEl = root.querySelector(".mg-stage"), cv = root.querySelector(".mg-cv"), ctx = cv.getContext("2d");
 
-    var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false };
+    var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false };
+    var shake = 0;
     var ghostT = 0, abCd = 0, skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
@@ -326,9 +337,10 @@
         }
         else if (c === "o" || c === "?") totalCoins++;
       }
-      p = { x: startPt.x, y: startPt.y, w: 24, h: 28, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false };
+      p = { x: startPt.x, y: startPt.y, w: 24, h: 28, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
+      inp.hp = false; inp.sk = false;
       state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0;
-      cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)) };
+      cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
     }
 
     function tile(tx, ty) {
@@ -391,29 +403,61 @@
       result = { time: frames / 60, coins: coins, total: totalCoins, deaths: deaths, lives: lives };
     }
 
+    function wallDir() {
+      var t1 = Math.floor((p.y + 4) / TS), t2 = Math.floor((p.y + p.h - 4) / TS), lx = Math.floor((p.x - 1) / TS), rx = Math.floor((p.x + p.w) / TS);
+      if (solid(tile(lx, t1)) || solid(tile(lx, t2))) return -1;
+      if (solid(tile(rx, t1)) || solid(tile(rx, t2))) return 1;
+      return 0;
+    }
+    function hipImpact() {
+      p.hip = 0; shake = 10;
+      fx.push({ k: "quake", x: p.x + p.w / 2, y: p.y + p.h, t: 0 });
+      enemies.forEach(function (e) {
+        if (e.dead) return;
+        var dx = Math.abs(e.x + e.w / 2 - (p.x + p.w / 2));
+        if (dx <= TS * 2 && Math.abs(e.y + e.h - (p.y + p.h)) <= 24) { e.dead = 22; fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 }); }
+      });
+    }
+
     function stepPlayer() {
       if (ghostT > 0) ghostT--;
       if (abCd > 0) abCd--;
       if (inp.sk) { inp.sk = false; useAbility(); }
+      if (inp.hp) { inp.hp = false; if (!p.ground && !p.hip && state === "play") { p.hip = 1; p.hipT = 10; p.vx = 0; p.vy = 0; p.jumping = false; } }
+      if (p.hip === 1) { p.hipT--; if (p.hipT <= 0) { p.hip = 2; p.vy = 14; } }
       var L = inp.left, R = inp.right;
       var ax = (p.ground ? 0.34 : 0.24) * ACC;
-      if (L && !R) { p.vx -= ax; p.face = -1; }
+      if (p.hip) { p.vx = 0; }
+      else if (p.wallLock > 0) { p.wallLock--; }
+      else if (L && !R) { p.vx -= ax; p.face = -1; }
       else if (R && !L) { p.vx += ax; p.face = 1; }
       else { var f = p.ground ? 0.32 : 0.08; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
-      p.vx = clamp(p.vx, -RUNMAX, RUNMAX);
+      var vlim = p.wallLock > 0 ? 4.6 * sMul : RUNMAX;
+      p.vx = clamp(p.vx, -vlim, vlim);
 
       if (inp.jp) { p.jbuf = 7; inp.jp = false; }
       if (p.jbuf > 0) p.jbuf--;
-      if (p.ground) { p.coyote = 7; p.air2 = false; } else if (p.coyote > 0) p.coyote--;
+      if (p.hip) p.jbuf = 0;
+      if (p.ground) { p.coyote = 7; p.air2 = false; p.lastKick = 0; } else if (p.coyote > 0) p.coyote--;
+      var wd = !p.ground && !p.hip ? wallDir() : 0;
+      if (wd) { p.wallDir = wd; p.wallCo = 6; } else if (p.wallCo > 0) p.wallCo--;
       if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = false; p.coyote = 0; p.jbuf = 0; p.jumping = true; }
+      else if (p.jbuf > 0 && !p.ground && p.wallCo > 0 && p.wallDir !== p.lastKick) {
+        p.vy = JUMP * 0.95; p.vx = -p.wallDir * 4.4 * sMul; p.face = -p.wallDir; p.wallLock = 10; p.lastKick = p.wallDir;
+        p.jbuf = 0; p.wallCo = 0; p.jumping = true; p.air2 = false;
+        fx.push({ k: "pop", x: p.x + (p.wallDir > 0 ? p.w : 0), y: p.y + p.h / 2 - 6, t: 0 });
+      }
       else if (p.jbuf > 0 && abType === "double_jump" && !p.ground && !p.air2) { p.vy = JUMP * 0.92; p.air2 = true; p.jbuf = 0; p.jumping = true; fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h, t: 0 }); }
       if (!inp.jump && p.jumping && p.vy < CUT) p.vy = CUT;
       p.vy = Math.min(p.vy + GRAV, MAXFALL);
+      if (p.hip === 1) p.vy = 0; else if (p.hip === 2) p.vy = Math.max(p.vy, 14);
+      if (wd && !p.hip && p.vy > 2.2 && ((wd < 0 && L) || (wd > 0 && R))) p.vy = 2.2;
 
       p.x += p.vx; resolveX(p);
       p.ground = false;
       p.y += p.vy; resolveY(p, true);
       if (p.vy < 0) p.ground = false;
+      if (p.hip === 2 && p.ground) hipImpact();
       if (p.x < 0) p.x = 0;
       if (p.x > W * TS - p.w) p.x = W * TS - p.w;
       if (p.y > ROWS * TS + 40) { die(); return; }
@@ -456,8 +500,8 @@
         e.y += e.vy; resolveY(e, false);
         if (e.y > ROWS * TS + 100) { enemies.splice(i, 1); continue; }
         if (state === "play" && ghostT <= 0 && overlap(p, e)) {
-          if (p.vy > 0.5 && (p.y + p.h - e.y) <= 14) {
-            e.dead = 22; p.vy = inp.jump ? -9 : STOMP; p.jumping = true;
+          if (p.vy > 0.5 && (p.y + p.h - e.y) <= (p.hip === 2 ? 34 : 14)) {
+            e.dead = 22; if (p.hip === 2) { hipImpact(); p.vy = -5.5; } else p.vy = inp.jump ? -9 : STOMP; p.jumping = true;
             fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 });
           } else die();
         }
@@ -481,6 +525,10 @@
       var target = clamp(p.x + p.w / 2 - viewW * 0.4, 0, Math.max(0, W * TS - viewW));
       cam.x += (target - cam.x) * 0.18;
       if (Math.abs(target - cam.x) < 0.2) cam.x = target;
+      var baseY = Math.min(0, ROWS * TS - viewH), tgtY = Math.min(baseY, p.y - 60);
+      cam.y += (tgtY - cam.y) * (tgtY < cam.y ? 0.4 : 0.14);
+      if (Math.abs(tgtY - cam.y) < 0.2) cam.y = tgtY;
+      if (shake > 0) shake--;
     }
 
     /* ---------- 描く ---------- */
@@ -499,7 +547,7 @@
         ctx.beginPath(); dot(ctx, cx, cy, 16); dot(ctx, cx + 18, cy + 4, 20); dot(ctx, cx + 40, cy, 15); ctx.fill();
       }
       ctx.globalAlpha = 1;
-      ctx.save(); ctx.translate(0, y0);
+      ctx.save(); ctx.translate(shake > 0 ? (Math.random() - 0.5) * shake * 0.7 : 0, -cam.y + (shake > 0 ? (Math.random() - 0.5) * shake * 0.7 : 0));
       // 丘
       [[theme.hill2, 0.25, 90, 150], [theme.hill, 0.5, 60, 110]].forEach(function (h) {
         ctx.fillStyle = h[0]; ctx.beginPath(); ctx.moveTo(0, H);
@@ -525,18 +573,22 @@
         if (state === "dead") { ctx.globalAlpha = 0.95; }
         else if (ghostT > 0) ctx.globalAlpha = ghostT < 60 && Math.floor(ghostT / 6) % 2 ? 0.7 : 0.3;
         if (abType === "magnet" && state === "play") { ctx.save(); ctx.globalAlpha = 0.13; ctx.fillStyle = "#f5b800"; ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, mRad, 0, 7); ctx.fill(); ctx.restore(); }
+        var rot = p.hip === 1 ? (10 - p.hipT) / 10 * Math.PI * 2 : 0;
+        if (rot) { ctx.save(); ctx.translate(p.x + p.w / 2, py + p.h / 2); ctx.rotate(rot * p.face); ctx.translate(-(p.x + p.w / 2), -(py + p.h / 2)); }
         if (heroImg && heroOk && heroImg.naturalWidth) {
           var ih = 44, iw = Math.min(56, ih * heroImg.naturalWidth / heroImg.naturalHeight);
           var run2 = p.ground && Math.abs(p.vx) > 0.3 ? Math.sin(frames / 2.5) * 1.6 : 0;
           ctx.save(); ctx.translate(p.x + p.w / 2, py + p.h + 2 + (run2 > 0 ? -run2 : 0)); if (p.face < 0) ctx.scale(-1, 1);
           ctx.drawImage(heroImg, -iw / 2, -ih, iw, ih); ctx.restore();
         } else drawHero(ctx, p.x, py, p.w, p.h, p.face, frames, p.ground, p.vx, heroCol);
+        if (rot) ctx.restore();
         ctx.globalAlpha = 1;
       }
       // コインのとびだし・つぶれた煙
       fx.forEach(function (f) {
         if (f.k === "coin") { ctx.fillStyle = "rgba(245,184,0," + (1 - f.t / 30) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y - f.t * 1.4, 7, 0, 7); ctx.fill(); }
         else if (f.k === "heal") { ctx.fillStyle = "rgba(46,204,113," + (1 - f.t / 30) + ")"; ctx.font = "800 14px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("HP +1", f.x, f.y - 8 - f.t * 1.2); }
+        else if (f.k === "quake") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x - 6 - f.t * 2, f.y); ctx.lineTo(f.x - 20 - f.t * 3.5, f.y); ctx.moveTo(f.x + 6 + f.t * 2, f.y); ctx.lineTo(f.x + 20 + f.t * 3.5, f.y); ctx.stroke(); }
         else if (f.k === "pop") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y + 8, 4 + f.t * 0.7, 0, 7); ctx.stroke(); }
       });
       ctx.restore();
@@ -571,7 +623,7 @@
       var cw = Math.round(aw), ch = Math.round(ah);
       cv.style.width = cw + "px"; cv.style.height = ch + "px";
       cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-      if (cam && p) cam.x = clamp(cam.x, 0, Math.max(0, W * TS - viewW));
+      if (cam && p) { cam.x = clamp(cam.x, 0, Math.max(0, W * TS - viewW)); cam.y = Math.min(cam.y, Math.min(0, ROWS * TS - viewH)); }
     }
 
     /* ---------- 画面の上にのせるもの ---------- */
@@ -619,8 +671,8 @@
     function doResume() { if (!paused) return; paused = false; closeOverlay(); last = 0; }
 
     /* ---------- 入力 ---------- */
-    var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump", x: "skill", X: "skill", e: "skill", E: "skill", Shift: "skill" };
-    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else if (k === "skill") { if (down && !inp.skill) inp.sk = true; inp.skill = down; } else inp[k] = down; }
+    var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", ArrowDown: "hip", s: "hip", S: "hip", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump", x: "skill", X: "skill", e: "skill", E: "skill", Shift: "skill" };
+    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else if (k === "skill") { if (down && !inp.skill) inp.sk = true; inp.skill = down; } else if (k === "hip") { if (down && !inp.hip) inp.hp = true; inp.hip = down; } else inp[k] = down; }
     function onKey(e, down) {
       var k = keymap[e.key];
       if (k) { e.preventDefault(); setKey(k, down); }
@@ -672,10 +724,10 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }
 
-  window.ManabiGame = { ABILITIES: ABILITIES, abilityText: abilityText, STAT_MAX: 9, TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, validate: validate, sample: sample, drawTile: drawTile, play: play };
+  window.ManabiGame = { JUMP_MAX: JUMP_MAX, jumpVel: jumpVel, ABILITIES: ABILITIES, abilityText: abilityText, STAT_MAX: 9, TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, validate: validate, sample: sample, drawTile: drawTile, play: play };
 })();
