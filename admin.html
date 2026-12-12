@@ -165,7 +165,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -252,10 +252,59 @@ function enEdit(t,list){
     }
   })
 }
+const gvLoc=x=>{if(!x)return"";const d=new Date(x),p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())};
+const gvFmt=x=>{if(!x)return"";const d=new Date(x),p=n=>String(n).padStart(2,"0");return(d.getMonth()+1)+"/"+d.getDate()+" "+p(d.getHours())+":"+p(d.getMinutes())};
+async function gvImg(file){const u=URL.createObjectURL(file),im=await new Promise((ok,ng)=>{const w=new Image;w.onload=()=>ok(w),w.onerror=ng,w.src=u});URL.revokeObjectURL(u);const k=Math.min(1,1024/im.naturalWidth),w=Math.max(1,Math.round(im.naturalWidth*k)),h=Math.max(1,Math.round(im.naturalHeight*k)),cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(im,0,0,w,h);return await new Promise(ok=>cv.toBlob(b=>ok(b&&b.type==="image/webp"?b:null),"image/webp",.88)).then(b=>b||new Promise(ok=>cv.toBlob(ok,"image/jpeg",.88)))}
+async function gmEvents(){
+  const[r,cr]=await Promise.all([c.from("game_gacha_events").select("*").order("sort"),c.from("game_chars").select("id,name,rank,img,starter,active").order("sort")]);
+  if(r.error){q(gmChips("events")+'<h2>ガチャイベント</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha_events.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
+  const evs=r.data||[],chars=(cr.data||[]).filter(z=>!z.starter),now=Date.now();
+  const stat=x=>!x.active?'<span class="tag warn">停止中</span>':x.start_at&&new Date(x.start_at).getTime()>now?'<span class="tag">予約中</span>':x.end_at&&new Date(x.end_at).getTime()<=now?'<span class="tag warn">終了</span>':'<span class="tag good">開催中</span>';
+  q(`${gmChips("events")}<div class="row"><h2 class="grow">ガチャイベント</h2><button class="btn pri" id="gvNew">イベントを追加</button></div>
+<p class="mut small">アプリの「ゲームガチャ」の画面(モンスト風)に出る、バナーと注目キャラです。バナー画像は、横長(縦横 8:5、たとえば 1024×640)がきれいに収まります。注目キャラは、同じランクの中で、「出やすさ」の倍率ぶん、出やすくなります。終了日時をすぎると、アプリの画面から自動で消え、引けなくなります。イベントが1つもないときは、ふつうの画面になります。複数あるときは、矢印で切りかわります(並び順の小さい順)。</p>
+<div style="display:grid;gap:10px;margin-top:12px">${evs.length?evs.map(x=>`<div class="card" style="padding:12px"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:center">${x.img?`<img src="${o(st(x.img))}" alt="" style="width:120px;aspect-ratio:8/5;object-fit:cover;border-radius:8px;display:block">`:'<div class="mut small" style="width:120px;aspect-ratio:8/5;display:grid;place-items:center;border:1px dashed #999;border-radius:8px">画像なし</div>'}<div class="grow"><b>${o(x.title)}</b> ${stat(x)}<div class="small mut">${x.start_at||x.end_at?o((x.start_at?gvFmt(x.start_at):"")+" 〜 "+(x.end_at?gvFmt(x.end_at):"")):"期間の指定なし"} ・ 注目 ${(x.featured||[]).length}体 ・ ×${+x.boost} ・ 並び ${x.sort}</div></div><div style="white-space:nowrap"><button class="btn sm" data-gve="${o(x.id)}">編集</button> <button class="btn sm bad" data-gvd="${o(x.id)}">削除</button></div></div></div>`).join(""):'<p class="mut">まだイベントがありません</p>'}</div>`);
+  d("#gvNew").onclick=()=>{if(!chars.length){v("先に、「キャラ・ガチャ」で、キャラ(スターター以外)を作ってください");return}gvEdit(null,chars,evs)};
+  d("#main").onclick=e=>{
+    const cvb=e.target.closest("[data-gmv]");if(cvb){GMV=cvb.dataset.gmv;C.game();return}
+    const eb=e.target.closest("[data-gve]"),db=e.target.closest("[data-gvd]");
+    if(eb){const row=evs.find(z=>z.id===eb.dataset.gve);row&&gvEdit(row,chars,evs);return}
+    if(db){const row=evs.find(z=>z.id===db.dataset.gvd);row&&L("「"+row.title+"」を削除します。よろしいですか?",async()=>{if(row.img)try{await c.storage.from("pets").remove([row.img])}catch{}await S(()=>c.from("game_gacha_events").delete().eq("id",row.id).select("id"),"削除しました")&&gmEvents()})}
+  }
+}
+function gvEdit(t,chars,evs){
+  const ad=!t,fs=new Set(t?t.featured||[]:[]);
+  D(`<h3 style="margin-top:0">${ad?"イベントを追加":"イベントを編集"}</h3><div class="row" style="flex-direction:column;align-items:stretch">
+  <input class="in" id="gvt" placeholder="イベント名(30字まで)" maxlength="30" value="${o(t?t.title:"")}">
+  <div class="row" style="gap:8px"><label class="small grow">開始(空なら、すぐ)<input class="in" id="gvs" type="datetime-local" value="${o(gvLoc(t&&t.start_at))}"></label><label class="small grow">終了(空なら、期限なし)<input class="in" id="gve" type="datetime-local" value="${o(gvLoc(t&&t.end_at))}"></label></div>
+  <div class="row" style="gap:8px"><label class="small grow">注目キャラの出やすさ(倍・1〜100)<input class="in" id="gvb" type="number" min="1" max="100" step="0.5" value="${t?+t.boost:3}"></label><label class="small grow">並び順<input class="in" id="gvo" type="number" value="${t?t.sort:evs.length+1}"></label></div>
+  <div class="small">注目キャラ(6体まで。ガチャに入るキャラだけ選べます)</div>
+  <div id="gvc" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;max-height:220px;overflow:auto">${chars.map(z=>`<label class="small" style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border:1px solid #bbb;border-radius:8px;text-align:center"><input type="checkbox" value="${o(z.id)}" ${fs.has(z.id)?"checked":""}>${z.img?`<img src="${o(st(z.img))}" alt="" style="width:44px;height:44px;object-fit:contain">`:'<span class="mut" style="height:44px;line-height:44px">なし</span>'}<span>${o(z.name)}</span><span class="mut">${o(z.rank)}${z.active?"":"(停止中)"}</span></label>`).join("")}</div>
+  <label class="small">詳細の文(1000字まで。アプリの「詳細」ボタンに出ます)<textarea class="in" id="gvd" rows="5" maxlength="1000" placeholder="このガチャの説明など">${o(t?t.body:"")}</textarea></label>
+  <label class="row" style="gap:8px"><input type="checkbox" id="gva" ${!t||t.active?"checked":""}>有効(アプリに出す)</label>
+  <div class="row"><img id="gvp" alt="" style="width:160px;aspect-ratio:8/5;object-fit:cover;border-radius:8px;${t&&t.img?"":"display:none"}" ${t&&t.img?`src="${o(st(t.img))}"`:""}><input type="file" id="gvf" accept="image/*"></div>
+  <p class="small mut" style="margin:0">バナー画像(横長 8:5)。画像は、1024px の幅に縮めて保存します。</p></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>やめる</button><button class="btn pri" data-y>保存</button></div>`,n=>{
+    dzAttach(n,n.querySelector("#gvf"));
+    n.querySelector("#gvf").onchange=()=>{const e=n.querySelector("#gvf").files[0];if(!e)return;const pv=n.querySelector("#gvp");pv.style.display="";pv.src=URL.createObjectURL(e)};
+    n.querySelector("#gvc").onchange=e=>{if(n.querySelectorAll("#gvc input:checked").length>6){e.target.checked=false;v("注目キャラは、6体までです")}};
+    n.querySelector("[data-x]").onclick=_;
+    n.querySelector("[data-y]").onclick=async()=>{
+      const tt=d("#gvt").value.trim();if(!tt){v("イベント名を入力してください");return}
+      const sv=d("#gvs").value,ev=d("#gve").value;
+      if(sv&&ev&&new Date(ev)<=new Date(sv)){v("終了は、開始より後にしてください");return}
+      const bs=Math.min(100,Math.max(1,+d("#gvb").value||1)),ft=[...n.querySelectorAll("#gvc input:checked")].map(z=>z.value);
+      const i={title:tt,start_at:sv?new Date(sv).toISOString():null,end_at:ev?new Date(ev).toISOString():null,boost:bs,sort:Math.round(+d("#gvo").value)||0,featured:ft,body:d("#gvd").value.slice(0,1000),active:d("#gva").checked},fl=d("#gvf").files[0];
+      _();
+      if(fl){v("画像をアップロードしています");try{const u=await gvImg(fl),ext=u.type==="image/jpeg"?"jpg":"webp",pth="gb-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
+      await S(()=>ad?c.from("game_gacha_events").insert(i).select("id"):c.from("game_gacha_events").update(i).eq("id",t.id).select("id"),"保存しました")&&gmEvents()
+    }
+  })
+}
 const GM_SOL=ch=>"#B?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
   if(GMV==="enemies"){await gmEnemies();return}
+  if(GMV==="events"){await gmEvents();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
