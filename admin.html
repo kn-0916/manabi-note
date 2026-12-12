@@ -196,7 +196,13 @@ function gcEdit(t,ranks,chars){
   <div class="row"><img id="pv" alt="" style="width:64px;height:64px;object-fit:contain;${t&&t.img?"":"display:none"}" ${t&&t.img?`src="${o(st(t.img))}"`:""}><input type="file" id="pf" accept="image/*"></div>${bgCtl()}</div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>やめる</button><button class="btn pri" data-y>保存</button></div>`,n=>{
     const abParams=(ty,ab)=>{const f1=(id,lab,val,mn,mx,stp)=>`<label class="small grow">${lab}<input class="in" id="${id}" type="number" min="${mn}" max="${mx}" step="${stp||1}" value="${val}"></label>`;
-      d("#gcp").innerHTML=ty==="coin_heal"?f1("gcp1","コイン何枚ごとにHPが1回復",ab.every||10,1,100):ty==="ghost"?f1("gcp1","透明でいる秒数(1〜15)",ab.sec||5,1,15)+f1("gcp2","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||12,1,60):ty==="magnet"?f1("gcp1","引き寄せる広さ(マス・1〜5)",ab.radius||2.5,1,5,.5):""};
+      const FS={coin_heal:()=>f1("gcp1","コイン何枚ごとにHPが1回復",ab.every||10,1,100),ghost:()=>f1("gcp1","透明でいる秒数(1〜15)",ab.sec||5,1,15)+f1("gcp2","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||12,1,60),magnet:()=>f1("gcp1","引き寄せる広さ(マス・1〜5)",ab.radius||2.5,1,5,.5),
+      invincible:()=>f1("gcp1","無敵でいる秒数(1〜15。半透明で、てきをすり抜けます)",ab.sec||3,1,15)+f1("gcp2","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||12,1,60),
+      slow:()=>f1("gcp1","てきの速さ(%・10〜90。小さいほど、遅い)",ab.pct||50,10,90),
+      dash:()=>f1("gcp1","走り続ける秒数(0.5〜5。この間、走ると加速)",ab.after||1.5,.5,5,.5)+f1("gcp2","加速している秒数(1〜10)",ab.dur||3,1,10,.5)+f1("gcp3","加速したときの速さ(%・120〜250)",ab.mul||160,120,250,10),
+      approach:()=>f1("gcp1","進むマス数(1〜8)",ab.tiles||3,1,8)+f1("gcp2","つぎに使えるまでの秒数(1〜30)",ab.cd||4,1,30,.5),
+      hip_wave:()=>f1("gcp1","ヒップドロップが、横に届く広さ(マス・1〜5)",ab.radius||2,1,5,.5)};
+    d("#gcp").innerHTML=FS[ty]?FS[ty]():""};
     abParams(d("#gct").value,(t&&t.ability)||{});
     d("#gct").onchange=()=>abParams(d("#gct").value,{});
     dzAttach(n,n.querySelector("#pf"));
@@ -210,6 +216,11 @@ function gcEdit(t,ranks,chars){
       else if(ty==="ghost"){const sec=cl(d("#gcp1").value,1,15,5),cd=cl(d("#gcp2").value,1,60,12);if(cd<sec){v("「つぎに使えるまで」は、透明でいる秒数より長くしてください");return}abil={type:ty,sec:sec,cd:cd}}
       else if(ty==="magnet")abil={type:ty,radius:cl(d("#gcp1").value,1,5,2.5)};
       else if(ty==="double_jump")abil={type:ty};
+      else if(ty==="invincible"){const sec=cl(d("#gcp1").value,1,15,3),cd=cl(d("#gcp2").value,1,60,12);if(cd<sec){v("「つぎに使えるまで」は、無敵でいる秒数より長くしてください");return}abil={type:ty,sec:sec,cd:cd}}
+      else if(ty==="slow")abil={type:ty,pct:Math.round(cl(d("#gcp1").value,10,90,50))};
+      else if(ty==="dash")abil={type:ty,after:cl(d("#gcp1").value,.5,5,1.5),dur:cl(d("#gcp2").value,1,10,3),mul:Math.round(cl(d("#gcp3").value,120,250,160))};
+      else if(ty==="approach")abil={type:ty,tiles:Math.round(cl(d("#gcp1").value,1,8,3)),cd:cl(d("#gcp2").value,1,30,4)};
+      else if(ty==="hip_wave")abil={type:ty,radius:cl(d("#gcp1").value,1,5,2)};
       const i={name:nm,rank:d("#gcr").value,weight:Math.max(1,Math.round(+d("#gcw").value||1)),sort:+d("#gco").value||0,active:d("#gca").checked,hp:Math.round(cl(d("#gch").value,1,9,3)),speed:Math.round(cl(d("#gcs").value,1,9,5)),jump:Math.round(cl(d("#gcj").value,1,40,5)),ability:abil,starter:d("#gcst").checked},fl=d("#pf").files[0];
       _();
       if(fl){v("画像をアップロードしています");try{const u=await kt(fl);BG.msg&&v(BG.msg+"(元の画像のまま保存します)");const ext=u.type==="image/png"?"png":"webp",pth="gc-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
@@ -304,7 +315,7 @@ function gvEdit(t,chars,evs){
     }
   })
 }
-const GM_SOL=ch=>"#B?x".includes(ch);
+const GM_SOL=ch=>"#Bb?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
   if(GMV==="enemies"){await gmEnemies();return}
@@ -365,7 +376,7 @@ async function gmEdit(row,all){
     gx.strokeStyle="rgba(0,0,0,.09)";gx.lineWidth=1;
     for(let i=0;i<=w;i++){gx.beginPath();gx.moveTo(i*CELL+.5,0);gx.lineTo(i*CELL+.5,cv.height);gx.stroke()}
     for(let j=0;j<=NR;j++){gx.beginPath();gx.moveTo(0,j*CELL+.5);gx.lineTo(cv.width,j*CELL+.5);gx.stroke()}
-    for(let yy=0;yy<NR;yy++)for(let xx=0;xx<w;xx++){const ch=rows[yy][xx];if(ch===".")continue;GG.drawTile(gx,ch,xx*CELL,yy*CELL,CELL,th,{top:!(yy>0&&GM_SOL(rows[yy-1][xx])),flag:!(ch==="G"&&yy>0&&rows[yy-1][xx]==="G"),enemies:EM,heroImg:HI})}
+    for(let yy=0;yy<NR;yy++)for(let xx=0;xx<w;xx++){const ch=rows[yy][xx];if(ch===".")continue;GG.drawTile(gx,ch,xx*CELL,yy*CELL,CELL,th,{top:!(yy>0&&GM_SOL(rows[yy-1][xx])),flag:!(ch==="G"&&yy>0&&rows[yy-1][xx]==="G"),enemies:EM,heroImg:HI,edit:!0})}
     gx.fillStyle=th.hud;gx.font="10px sans-serif";gx.textBaseline="top";gx.textAlign="left";
     for(let i=0;i<w;i+=10)gx.fillText(String(i+1),i*CELL+3,2);
   };
