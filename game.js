@@ -45,8 +45,8 @@
     { t: "double_jump", n: "2段ジャンプ" },
     { t: "magnet", n: "コインを引き寄せる" },
     { t: "invincible", n: "無敵(ボタン)" },
-    { t: "slow", n: "遅延(てきを遅くする)" },
-    { t: "dash", n: "ダッシュ(走り続けると加速)" },
+    { t: "slow", n: "遅延(ボタンで、まわりのてきを遅くする)" },
+    { t: "dash", n: "ダッシュ(減速しないと、速度ゲージがたまる)" },
     { t: "approach", n: "接近(ボタンで前へ素早く進む)" },
     { t: "hip_wave", n: "ヒップドロップの衝撃波(横のてきもたおす)" }
   ];
@@ -57,8 +57,8 @@
     if (ab.type === "double_jump") return "空中で、もう1回ジャンプできる";
     if (ab.type === "magnet") return "近くのコインを、自動でひろう";
     if (ab.type === "invincible") return "ボタンで" + (ab.sec || 3) + "秒間、半透明になって、てきをすり抜けられる。つぎに使えるまで" + (ab.cd || 12) + "秒";
-    if (ab.type === "slow") return "てきの速さが、" + (ab.pct || 50) + "%になる";
-    if (ab.type === "dash") return (ab.after || 1.5) + "秒、走り続けると、" + (ab.dur || 3) + "秒間、速さが" + (ab.mul || 160) + "%になる(壁などで急に止まると、もどる)";
+    if (ab.type === "slow") return "ボタンで" + (ab.sec || 4) + "秒間、まわり" + (ab.radius || 4) + "マスのてきの速さが、" + (ab.pct || 50) + "%になる。つぎに使えるまで" + (ab.cd || 10) + "秒";
+    if (ab.type === "dash") return "走って、速さが出ると、速度ゲージがたまりはじめる(減速しなければ、たまり続ける)。満タンで、速さが" + (ab.mul || 180) + "%。満タンまで" + (ab.fill || 3) + "秒";
     if (ab.type === "approach") return "ボタンで、進む向きに" + (ab.tiles || 3) + "マス、素早く進む(空中でも使える)。つぎに使えるまで" + (ab.cd || 4) + "秒";
     if (ab.type === "hip_wave") return "ヒップドロップで、横" + (ab.radius || 2) + "マスのてきも、たおせる";
     return "なし";
@@ -301,6 +301,9 @@
       ".mg-card p{margin:0 0 14px;color:#56607a;line-height:1.7;font-size:15px}" +
       ".mg-card button{display:block;width:100%;margin-top:8px;padding:13px;border-radius:14px;border:1px solid #d5dbea;background:#fff;color:#16213b;font-size:16px;font-weight:700}" +
       ".mg-card button.pri{background:#2250d8;border-color:#2250d8;color:#fff}" +
+      ".mg-stick{position:relative;flex:0 0 auto;width:clamp(104px,30vw,132px);height:clamp(104px,30vw,132px);border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.5);touch-action:none;-webkit-tap-highlight-color:transparent}" +
+      ".mg-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;background:rgba(255,255,255,.6);border:2px solid #fff;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}" +
+      ".mg-land .mg-stick{width:clamp(92px,38vh,126px);height:clamp(92px,38vh,126px)}" +
       ".mg-probe{position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}" +
       ".mg-land .mg-ctl{padding-left:calc(22px + env(safe-area-inset-left,0px));padding-right:calc(22px + env(safe-area-inset-right,0px))}" +
       ".mg-land .mg-b{width:clamp(44px,17vh,62px);height:clamp(44px,17vh,62px)}" +
@@ -348,11 +351,12 @@
     var sMul = 0.7 + 0.06 * spdLv, jVel = jumpVel(jmpLv), jMul = jVel / 9.6;
     var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
     var gSec = clamp(ab.sec || (abType === "invincible" ? 3 : 5), 1, 15), gCd = clamp(ab.cd || 12, gSec, 60), hEvery = clamp(Math.round(ab.every || 10), 1, 100), mRad = clamp(ab.radius || 2.5, 1, 5) * TS;
-    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach";
-    var slowMul = abType === "slow" ? clamp(ab.pct || 50, 10, 90) / 100 : 1;
-    var dAfter = clamp(ab.after || 1.5, 0.5, 5) * 60, dDur = clamp(ab.dur || 3, 1, 10) * 60, dMul = clamp(ab.mul || 160, 120, 250) / 100;
+    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow";
+    var slowPct = abType === "slow" ? clamp(ab.pct || 50, 10, 90) / 100 : 1, slowR = clamp(ab.radius || 4, 1, 8) * TS, slowSec = clamp(ab.sec || 4, 1, 15), slowCd = clamp(ab.cd || 10, slowSec, 60);
+    var dFill = clamp(ab.fill || 3, 1, 10) * 60, dMul = clamp(ab.mul || 180, 120, 300) / 100;
+    var hitW = clamp(Math.round(hero && hero.hitW || 24), 8, 48), hitH = clamp(Math.round(hero && hero.hitH || 28), 8, 48);
     var aTiles = clamp(ab.tiles || 3, 1, 8), aCd = clamp(ab.cd || 4, 1, 30) * 60, hWave = abType === "hip_wave" ? clamp(ab.radius || 2, 1, 5) : 0;
-    var skillCd = isGh ? gCd * 60 : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : "せっきん");
+    var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : "せっきん");
     var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -jVel, STOMP = -6.8, CUT = -3.2;
 
     var root = document.createElement("div");
@@ -361,9 +365,7 @@
     root.innerHTML =
       '<div class="mg-stage"><canvas class="mg-cv"></canvas>' +
       '<button class="mg-pause" aria-label="ポーズ"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>' +
-      '<div class="mg-probe"></div><div class="mg-ctl"><div class="mg-dpad">' +
-      '<button class="mg-b" data-k="left" aria-label="左へ">' + svgArrow("M15 5l-7 7 7 7") + '</button>' +
-      '<button class="mg-b" data-k="right" aria-label="右へ">' + svgArrow("M9 5l7 7-7 7") + '</button></div>' +
+      '<div class="mg-probe"></div><div class="mg-ctl"><div class="mg-stick" aria-label="スティック"><div class="mg-knob"></div></div>' +
       '<div class="mg-act">' + (isBtn ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t">' + skLabel + '</span></button>' : "") +
       '<button class="mg-b hip" data-k="hip" aria-label="ヒップドロップ">' + svgArrow("M6 7l6 6 6-6M6 14l6 6 6-6") + '<span>ドロップ</span></button>' +
       '<button class="mg-b jump" data-k="jump" aria-label="ジャンプ">' + svgArrow("M6 14l6-6 6 6") + '<span>ジャンプ</span></button></div></div>';
@@ -372,7 +374,7 @@
 
     var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false };
     var shake = 0;
-    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, runT = 0, dashT = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
+    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
@@ -386,8 +388,9 @@
         if (c === "S") { startPt = { x: x * TS + (TS - 24) / 2, y: y * TS + TS - 28 }; grid[y][x] = "."; }
         else if (c === "e" || c === "f" || c === "h" || (c >= "1" && c <= "8")) {
           var plain = c === "e" || c === "f" || c === "h", edf = plain ? null : enemyDefs[c], esp = clamp(Math.round(edf && edf.speed || 5), 1, 9);
-          enemies.push({ x: x * TS + 3, y: y * TS + TS - 22, w: 26, h: 22, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c,
-            kind: c === "f" ? "fly" : c === "h" ? "hop" : "", ox: x * TS + 3, by: y * TS + TS - 22, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
+          var ew = clamp(Math.round(edf && edf.hw || 26), 8, 56), eh = clamp(Math.round(edf && edf.hh || 22), 8, 56), ex0 = x * TS + TS / 2 - ew / 2, ey0 = y * TS + TS - eh;
+          enemies.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c,
+            kind: c === "f" ? "fly" : c === "h" ? "hop" : "", ox: ex0, by: ey0, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
           grid[y][x] = ".";
         }
         else if (c === "o" || c === "?" || c === "b") totalCoins++;
@@ -397,9 +400,9 @@
         enemies = enemies.filter(function (e) { return e.x >= cp.x - TS * 2; });
         startPt = { x: cp.x, y: cp.y };
       }
-      p = { x: startPt.x, y: startPt.y, w: 24, h: 28, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
+      p = { x: startPt.x + 12 - hitW / 2, y: startPt.y + 28 - hitH, w: hitW, h: hitH, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
       inp.hp = false; inp.sk = false;
-      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; runT = 0; dashT = 0; dashDir = 0;
+      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; slowT = 0; dashG = 0; dashDir = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
     }
 
@@ -449,6 +452,7 @@
       if (state !== "play" || !isBtn || abCd > 0) return;
       if (isGh) { ghostT = Math.round(gSec * 60); abCd = Math.round(gCd * 60); }
       else if (abType === "approach") { if (p.hip || blinkT > 0) return; blinkT = 8; blinkV = p.face * aTiles * TS / 8; abCd = aCd; p.vy = 0; }
+      else if (abType === "slow") { slowT = Math.round(slowSec * 60); abCd = Math.round(slowCd * 60); }
       fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2 - 8, t: 0 });
     }
     function setCheckpoint(tx, ty) {
@@ -496,18 +500,19 @@
     function stepPlayer() {
       if (ghostT > 0) ghostT--;
       if (abCd > 0) abCd--;
+      if (slowT > 0) slowT--;
       if (inp.sk) { inp.sk = false; useAbility(); }
       if (inp.hp) { inp.hp = false; if (!p.ground && !p.hip && blinkT <= 0 && state === "play") { p.hip = 1; p.hipT = 10; p.vx = 0; p.vy = 0; p.jumping = false; } }
       if (p.hip === 1) { p.hipT--; if (p.hipT <= 0) { p.hip = 2; p.vy = 14; } }
       var L = inp.left, R = inp.right;
-      if (abType === "dash" && dashT > 0) dashT--;
-      var ax = (p.ground ? 0.34 : 0.24) * ACC * (dashT > 0 ? dMul : 1);
+      var dm = 1 + (dMul - 1) * dashG;
+      var ax = (p.ground ? 0.34 : 0.24) * ACC * dm;
       if (p.hip) { p.vx = 0; }
       else if (p.wallLock > 0) { p.wallLock--; }
       else if (L && !R) { p.vx -= ax; p.face = -1; }
       else if (R && !L) { p.vx += ax; p.face = 1; }
       else { var f = p.ground ? 0.32 : 0.08; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
-      var vlim = p.wallLock > 0 ? 4.6 * sMul : RUNMAX * (dashT > 0 ? dMul : 1);
+      var vlim = p.wallLock > 0 ? 4.6 * sMul : RUNMAX * dm;
       p.vx = clamp(p.vx, -vlim, vlim);
       var blinking = blinkT > 0;
       if (blinking) { blinkT--; p.vx = blinkV; if (blinkT <= 0) p.vx = p.face * RUNMAX; }
@@ -534,12 +539,9 @@
       p.x += p.vx; var hitX = resolveX(p);
       if (blinking && hitX) blinkT = 0;
       if (abType === "dash") {
-        var dir = R && !L ? 1 : L && !R ? -1 : 0;
-        if (hitX || dir === 0 || (dashDir !== 0 && dir !== dashDir)) { runT = 0; dashT = 0; }
-        else if (dashT <= 0) {
-          if (p.ground && Math.abs(p.vx) >= RUNMAX * 0.9) runT++;
-          if (runT >= dAfter) { dashT = dDur; runT = 0; fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2, t: 0 }); }
-        }
+        var dir = R && !L ? 1 : L && !R ? -1 : 0, spd = Math.abs(p.vx), holding = dir !== 0 && dir === Math.sign(p.vx) && !hitX && (dashDir === 0 || dir === dashDir);
+        if (holding && spd >= RUNMAX * 0.9) dashG = Math.min(1, dashG + 1 / dFill);
+        else if (!holding || hitX || spd < RUNMAX * 0.6) dashG = Math.max(0, dashG - 1 / 20);
         dashDir = dir;
       }
       p.ground = false;
@@ -578,19 +580,21 @@
       for (var i = enemies.length - 1; i >= 0; i--) {
         var e = enemies[i];
         if (e.dead) { e.dead--; if (e.dead <= 0) enemies.splice(i, 1); continue; }
+        var em = 1;
+        if (slowT > 0) { var sdx = e.x + e.w / 2 - (p.x + p.w / 2), sdy = e.y + e.h / 2 - (p.y + p.h / 2); if (sdx * sdx + sdy * sdy <= slowR * slowR) em = slowPct; }
         if (e.kind === "fly") {
-          var nx = e.x + e.vx * slowMul, lead = e.vx > 0 ? nx + e.w : nx;
+          var nx = e.x + e.vx * em, lead = e.vx > 0 ? nx + e.w : nx;
           if (solid(tile(Math.floor(lead / TS), Math.floor((e.y + e.h / 2) / TS)))) e.vx = -e.vx;
           else e.x = nx;
           if (Math.abs(e.x - e.ox) > TS * 4) e.vx = -Math.sign(e.x - e.ox) * Math.abs(e.vx);
           var fcx = Math.floor((e.x + e.w / 2) / TS), fr = Math.floor((e.by + e.h / 2) / TS), lo = 0, hi = ROWS * TS, fy;
           for (fy = fr; fy < ROWS; fy++) if (solid(tile(fcx, fy))) { hi = fy * TS; break; }
           for (fy = fr; fy >= 0; fy--) if (solid(tile(fcx, fy))) { lo = (fy + 1) * TS; break; }
-          e.y = clamp(e.by + Math.sin(frames * slowMul / 18 + e.ph) * 12, lo, Math.max(lo, hi - e.h)); e.vy = 0;
+          e.y = clamp(e.by + Math.sin(frames * em / 18 + e.ph) * 12, lo, Math.max(lo, hi - e.h)); e.vy = 0;
         } else {
           if (e.kind === "hop" && e.ground && --e.jt <= 0) { e.vy = -7.4; e.jt = 55 + (frames * 7) % 30; e.ground = false; }
           e.vy = Math.min(e.vy + GRAV, MAXFALL);
-          e.x += e.vx * slowMul;
+          e.x += e.vx * em;
           if (resolveX(e)) e.vx = -e.vx;
           else if (e.ground) {
             var fxp = e.vx > 0 ? e.x + e.w + 1 : e.x - 1;
@@ -686,8 +690,9 @@
           } else drawHero(ctx, p.x + dx, py, p.w, p.h, p.face, frames, p.ground, p.vx, heroCol);
           ctx.globalAlpha = ga;
         };
-        if ((dashT > 0 || blinkT > 0) && state === "play") { drawMe(-p.face * 21, 0.15); drawMe(-p.face * 14, 0.22); drawMe(-p.face * 7, 0.3); }
+        if ((dashG > 0.45 || blinkT > 0) && state === "play") { drawMe(-p.face * 21, 0.15); drawMe(-p.face * 14, 0.22); drawMe(-p.face * 7, 0.3); }
         drawMe(0, null);
+        if (slowT > 0 && state === "play") { ctx.save(); ctx.fillStyle = "rgba(140,100,255,.12)"; ctx.strokeStyle = "rgba(140,100,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, slowR, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
         if (rot) ctx.restore();
         ctx.globalAlpha = 1;
       }
@@ -714,16 +719,31 @@
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = theme.hud; ctx.textAlign = "center"; ctx.fillText(fmt(frames / 60), Math.min(viewW / 2, viewW - 110), 25);
+      if (abType === "dash") {
+        var gx = Math.min(viewW / 2, viewW - 110) - 60, gy = 40;
+        ctx.fillStyle = "rgba(0,0,0,.28)"; rr(ctx, gx - 2, gy - 2, 124, 14, 7); ctx.fill();
+        if (dashG > 0) { var gg = ctx.createLinearGradient(gx, 0, gx + 120, 0); gg.addColorStop(0, "#5ad0ff"); gg.addColorStop(1, "#ff7a3c"); ctx.fillStyle = gg; rr(ctx, gx, gy, Math.max(8, 120 * dashG), 10, 5); ctx.fill(); }
+        if (dashG >= 0.999) { ctx.strokeStyle = "rgba(255,255,255," + (0.5 + 0.5 * Math.sin(frames / 4)) + ")"; ctx.lineWidth = 2; rr(ctx, gx - 2, gy - 2, 124, 14, 7); ctx.stroke(); }
+        ctx.fillStyle = theme.hud; ctx.font = "800 10px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText(dashG >= 0.999 ? "MAX" : "ダッシュ", gx + 60, gy + 22);
+      }
       if (skillBtn) {
         skillBtn.style.setProperty("--cd", abCd > 0 ? (abCd / skillCd).toFixed(3) : "0");
-        skillBtn.classList.toggle("on", ghostT > 0 || blinkT > 0);
-        var tx2 = ghostT > 0 ? Math.ceil(ghostT / 60) + "秒" : abCd > 0 ? Math.ceil(abCd / 60) : skLabel;
+        skillBtn.classList.toggle("on", ghostT > 0 || blinkT > 0 || slowT > 0);
+        var actT = ghostT > 0 ? ghostT : slowT > 0 ? slowT : 0, tx2 = actT > 0 ? Math.ceil(actT / 60) + "秒" : abCd > 0 ? Math.ceil(abCd / 60) : skLabel;
         if (skillTxt && skillTxt.textContent !== String(tx2)) skillTxt.textContent = tx2;
       }
     }
 
     /* ---------- 画面の大きさ ---------- */
+    function fitRoot() {
+      if (opts.fixed === false) return;
+      var vv = window.visualViewport, w = vv ? vv.width : window.innerWidth, h = vv ? vv.height : window.innerHeight;
+      root.style.right = "auto"; root.style.bottom = "auto";
+      root.style.left = (vv ? vv.offsetLeft : 0) + "px"; root.style.top = (vv ? vv.offsetTop : 0) + "px";
+      root.style.width = Math.round(w) + "px"; root.style.height = Math.round(h) + "px";
+    }
     function layout() {
+      fitRoot();
       var rb = root.getBoundingClientRect();
       var land = rb.width > rb.height * 1.1;
       root.classList.toggle("mg-land", land);
@@ -801,11 +821,26 @@
       b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
       b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     });
+    var stick = root.querySelector(".mg-stick"), knob = root.querySelector(".mg-knob"), stickId = null;
+    function stickMove(e) {
+      var r = stick.getBoundingClientRect(), R = r.width / 2, dx = (e.clientX - (r.left + R)) / R, dy = (e.clientY - (r.top + R)) / R, m = Math.sqrt(dx * dx + dy * dy);
+      if (m > 1) { dx /= m; dy /= m; }
+      knob.style.transform = "translate(" + (dx * R * 0.55) + "px," + (dy * R * 0.55) + "px)";
+      inp.left = dx < -0.3; inp.right = dx > 0.3;
+    }
+    function stickEnd() { stickId = null; knob.style.transform = ""; inp.left = false; inp.right = false; }
+    stick.addEventListener("pointerdown", function (e) { e.preventDefault(); stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch (x) { } stickMove(e); });
+    stick.addEventListener("pointermove", function (e) { if (e.pointerId === stickId) stickMove(e); });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (nm) { stick.addEventListener(nm, function (e) { if (e.pointerId === stickId) stickEnd(); }); });
+    stick.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     root.querySelector(".mg-pause").addEventListener("click", doPause);
     root.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
     var onResize = function () { layout(); draw(); };
-    window.addEventListener("resize", onResize);
+    var onOrient = function () { onResize(); setTimeout(onResize, 120); setTimeout(onResize, 400); };
+    window.addEventListener("resize", onResize); window.addEventListener("orientationchange", onOrient);
+    if (window.visualViewport) { window.visualViewport.addEventListener("resize", onResize); window.visualViewport.addEventListener("scroll", onResize); }
+    var ro = window.ResizeObserver ? new ResizeObserver(function () { onResize(); }) : null; if (ro) ro.observe(root);
     var onVis = function () { if (document.hidden) doPause(); };
     document.addEventListener("visibilitychange", onVis);
 
@@ -829,14 +864,16 @@
         if (destroyed) return; destroyed = true;
         cancelAnimationFrame(raf);
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
-        window.removeEventListener("resize", onResize); document.removeEventListener("visibilitychange", onVis);
+        window.removeEventListener("resize", onResize); window.removeEventListener("orientationchange", onOrient); document.removeEventListener("visibilitychange", onVis);
+        if (window.visualViewport) { window.visualViewport.removeEventListener("resize", onResize); window.visualViewport.removeEventListener("scroll", onResize); }
+        if (ro) ro.disconnect();
         root.remove();
       },
       pause: doPause, resume: doResume,
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashT: dashT, runT: runT, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, slowT: slowT, hitW: hitW, hitH: hitH, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }

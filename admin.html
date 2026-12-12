@@ -189,6 +189,7 @@ function gcEdit(t,ranks,chars){
   <div class="row"><input class="in grow" id="gcw" type="number" min="1" placeholder="同じランク内の重み" title="同じランク内の重み" value="${t?t.weight:1}"><input class="in grow" id="gco" type="number" placeholder="並び順" value="${t?t.sort:chars.length+1}"></div>
   <div class="row" style="gap:8px"><label class="small grow">HP(残機・1〜9)<input class="in" id="gch" type="number" min="1" max="9" value="${t&&t.hp!=null?t.hp:3}"></label><label class="small grow">すばやさ(1〜9)<input class="in" id="gcs" type="number" min="1" max="9" value="${t&&t.speed!=null?t.speed:5}"></label><label class="small grow">ジャンプ力(1〜40)<input class="in" id="gcj" type="number" min="1" max="40" value="${t&&t.jump!=null?t.jump:5}"></label></div>
   <p class="small mut" style="margin:0">すばやさとジャンプ力は、5がふつうです。大きいほど、速く・高く跳べます。ジャンプ力は40まで(1で約1.7マス、5で約2.5マス、9で約3.3マス、20で約5.7マス、40で約10マスの高さ)。ステージの高さは12マスなので、高いジャンプのキャラは、天井のあるステージで確かめてください。</p>
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="small grow">当たり判定の幅(px・8〜48。空なら標準24)<input class="in" id="gchw" type="number" min="8" max="48" placeholder="24" value="${t&&t.hit_w!=null?t.hit_w:""}"></label><label class="small grow">高さ(px・8〜48。空なら標準28)<input class="in" id="gchh" type="number" min="8" max="48" placeholder="28" value="${t&&t.hit_h!=null?t.hit_h:""}"></label><canvas id="gchb" width="160" height="120" title="赤い枠が当たり判定です(足もとを、そろえて表示)" style="border:1px dashed #999;border-radius:8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px"></canvas></div>
   <label class="small">個性<select class="in" id="gct">${(window.ManabiGame?ManabiGame.ABILITIES:[{t:"",n:"なし"}]).map(z=>`<option value="${z.t}"${((t&&t.ability&&t.ability.type)||"")===z.t?" selected":""}>${z.n}</option>`).join("")}</select></label>
   <div id="gcp" class="row" style="gap:8px;flex-wrap:wrap"></div>
   <label class="row" style="gap:8px"><input type="checkbox" id="gcst" ${t&&t.starter?"checked":""}>スターター(全員が、最初から使える。ガチャには出ません)</label>
@@ -198,12 +199,14 @@ function gcEdit(t,ranks,chars){
     const abParams=(ty,ab)=>{const f1=(id,lab,val,mn,mx,stp)=>`<label class="small grow">${lab}<input class="in" id="${id}" type="number" min="${mn}" max="${mx}" step="${stp||1}" value="${val}"></label>`;
       const FS={coin_heal:()=>f1("gcp1","コイン何枚ごとにHPが1回復",ab.every||10,1,100),ghost:()=>f1("gcp1","透明でいる秒数(1〜15)",ab.sec||5,1,15)+f1("gcp2","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||12,1,60),magnet:()=>f1("gcp1","引き寄せる広さ(マス・1〜5)",ab.radius||2.5,1,5,.5),
       invincible:()=>f1("gcp1","無敵でいる秒数(1〜15。半透明で、てきをすり抜けます)",ab.sec||3,1,15)+f1("gcp2","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||12,1,60),
-      slow:()=>f1("gcp1","てきの速さ(%・10〜90。小さいほど、遅い)",ab.pct||50,10,90),
-      dash:()=>f1("gcp1","走り続ける秒数(0.5〜5。この間、走ると加速)",ab.after||1.5,.5,5,.5)+f1("gcp2","加速している秒数(1〜10)",ab.dur||3,1,10,.5)+f1("gcp3","加速したときの速さ(%・120〜250)",ab.mul||160,120,250,10),
+      slow:()=>f1("gcp1","てきの速さ(%・10〜90。小さいほど、遅い)",ab.pct||50,10,90)+f1("gcp2","とどく広さ(マス・1〜8)",ab.radius||4,1,8,.5)+f1("gcp3","遅くしている秒数(1〜15)",ab.sec||4,1,15)+f1("gcp4","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||10,1,60),
+      dash:()=>f1("gcp1","ゲージが満タンになるまでの秒数(1〜10。減速しないと、たまり続けます)",ab.fill||3,1,10,.5)+f1("gcp2","満タンのときの速さ(%・120〜300)",ab.mul||180,120,300,10),
       approach:()=>f1("gcp1","進むマス数(1〜8)",ab.tiles||3,1,8)+f1("gcp2","つぎに使えるまでの秒数(1〜30)",ab.cd||4,1,30,.5),
       hip_wave:()=>f1("gcp1","ヒップドロップが、横に届く広さ(マス・1〜5)",ab.radius||2,1,5,.5)};
     d("#gcp").innerHTML=FS[ty]?FS[ty]():""};
     abParams(d("#gct").value,(t&&t.ability)||{});
+    const hb=()=>{const cv=n.querySelector("#gchb");if(!cv)return;const cx=cv.getContext("2d");cx.clearRect(0,0,160,120);const W=Math.min(48,Math.max(8,+n.querySelector("#gchw").value||24)),H=Math.min(48,Math.max(8,+n.querySelector("#gchh").value||28)),k=2,base=112,mx=80,im=n.querySelector("#pv");if(im&&im.style.display!=="none"&&im.naturalWidth){const ih=44*k,iw=Math.min(56*k,ih*im.naturalWidth/im.naturalHeight);cx.drawImage(im,mx-iw/2,base-ih,iw,ih)}else{cx.fillStyle="#2250d8";cx.fillRect(mx-12*k,base-28*k,24*k,28*k)}cx.strokeStyle="#e5484d";cx.lineWidth=2;cx.strokeRect(mx-W*k/2,base-H*k,W*k,H*k);cx.fillStyle="#e5484d";cx.font="11px sans-serif";cx.fillText(W+"×"+H,4,14)};
+    n.querySelector("#gchw").oninput=hb;n.querySelector("#gchh").oninput=hb;n.querySelector("#pv").onload=hb;hb();
     d("#gct").onchange=()=>abParams(d("#gct").value,{});
     dzAttach(n,n.querySelector("#pf"));
     n.querySelector("#pf").onchange=async()=>{const e=n.querySelector("#pf").files[0];if(!e)return;const s=n.querySelector("#pv");if(s.style.display="",!BG.on){s.src=URL.createObjectURL(e);return}try{const bl=await kt(e);s.src=URL.createObjectURL(bl),BG.msg&&v(BG.msg)}catch{s.src=URL.createObjectURL(e)}};
@@ -217,11 +220,12 @@ function gcEdit(t,ranks,chars){
       else if(ty==="magnet")abil={type:ty,radius:cl(d("#gcp1").value,1,5,2.5)};
       else if(ty==="double_jump")abil={type:ty};
       else if(ty==="invincible"){const sec=cl(d("#gcp1").value,1,15,3),cd=cl(d("#gcp2").value,1,60,12);if(cd<sec){v("「つぎに使えるまで」は、無敵でいる秒数より長くしてください");return}abil={type:ty,sec:sec,cd:cd}}
-      else if(ty==="slow")abil={type:ty,pct:Math.round(cl(d("#gcp1").value,10,90,50))};
-      else if(ty==="dash")abil={type:ty,after:cl(d("#gcp1").value,.5,5,1.5),dur:cl(d("#gcp2").value,1,10,3),mul:Math.round(cl(d("#gcp3").value,120,250,160))};
+      else if(ty==="slow"){const sec=cl(d("#gcp3").value,1,15,4),cd=cl(d("#gcp4").value,1,60,10);if(cd<sec){v("「つぎに使えるまで」は、遅くしている秒数より長くしてください");return}abil={type:ty,pct:Math.round(cl(d("#gcp1").value,10,90,50)),radius:cl(d("#gcp2").value,1,8,4),sec:sec,cd:cd}}
+      else if(ty==="dash")abil={type:ty,fill:cl(d("#gcp1").value,1,10,3),mul:Math.round(cl(d("#gcp2").value,120,300,180))};
       else if(ty==="approach")abil={type:ty,tiles:Math.round(cl(d("#gcp1").value,1,8,3)),cd:cl(d("#gcp2").value,1,30,4)};
       else if(ty==="hip_wave")abil={type:ty,radius:cl(d("#gcp1").value,1,5,2)};
       const i={name:nm,rank:d("#gcr").value,weight:Math.max(1,Math.round(+d("#gcw").value||1)),sort:+d("#gco").value||0,active:d("#gca").checked,hp:Math.round(cl(d("#gch").value,1,9,3)),speed:Math.round(cl(d("#gcs").value,1,9,5)),jump:Math.round(cl(d("#gcj").value,1,40,5)),ability:abil,starter:d("#gcst").checked},fl=d("#pf").files[0];
+      {const hw=d("#gchw").value.trim(),hh=d("#gchh").value.trim();if(hw!==""||(t&&"hit_w"in t))i.hit_w=hw===""?null:Math.min(48,Math.max(8,Math.round(+hw||24)));if(hh!==""||(t&&"hit_h"in t))i.hit_h=hh===""?null:Math.min(48,Math.max(8,Math.round(+hh||28)))}
       _();
       if(fl){v("画像をアップロードしています");try{const u=await kt(fl);BG.msg&&v(BG.msg+"(元の画像のまま保存します)");const ext=u.type==="image/png"?"png":"webp",pth="gc-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
       await S(()=>ad?c.from("game_chars").insert(i).select("id"):c.from("game_chars").update(i).eq("id",t.id).select("id"),"保存しました")&&gmChars()
@@ -248,6 +252,7 @@ function enEdit(t,list){
   D(`<h3 style="margin-top:0">${ad?"てきを追加":"てきを編集"}</h3><div class="row" style="flex-direction:column;align-items:stretch">
   <input class="in" id="enn" placeholder="名前" maxlength="20" value="${o(t?t.name:"")}">
   <div class="row"><label class="small grow">すばやさ(1〜9・5がふつう)<input class="in" id="ens" type="number" min="1" max="9" value="${t?t.speed:5}"></label><label class="small grow">並び順<input class="in" id="eno" type="number" value="${t?t.sort:list.length+1}"></label></div>
+  <div class="row"><label class="small grow">当たり判定の幅(px・8〜56。空なら標準26)<input class="in" id="enhw" type="number" min="8" max="56" placeholder="26" value="${t&&t.hit_w!=null?t.hit_w:""}"></label><label class="small grow">高さ(px・8〜56。空なら標準22)<input class="in" id="enhh" type="number" min="8" max="56" placeholder="22" value="${t&&t.hit_h!=null?t.hit_h:""}"></label></div>
   <div class="row"><img id="pv" alt="" style="width:64px;height:64px;object-fit:contain;${t&&t.img?"":"display:none"}" ${t&&t.img?`src="${o(st(t.img))}"`:""}><input type="file" id="pf" accept="image/*"></div>${bgCtl()}</div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>やめる</button><button class="btn pri" data-y>保存</button></div>`,n=>{
     dzAttach(n,n.querySelector("#pf"));
@@ -257,6 +262,7 @@ function enEdit(t,list){
     n.querySelector("[data-y]").onclick=async()=>{
       const nm=d("#enn").value.trim();if(!nm){v("名前を入力してください");return}
       const sp=+d("#ens").value,i={name:nm,speed:Math.min(9,Math.max(1,Math.round(isFinite(sp)&&sp!==0?sp:5))),sort:+d("#eno").value||0},fl=d("#pf").files[0];
+      {const hw=d("#enhw").value.trim(),hh=d("#enhh").value.trim();if(hw!==""||(t&&"hit_w"in t))i.hit_w=hw===""?null:Math.min(56,Math.max(8,Math.round(+hw||26)));if(hh!==""||(t&&"hit_h"in t))i.hit_h=hh===""?null:Math.min(56,Math.max(8,Math.round(+hh||22)))}
       _();
       if(fl){v("画像をアップロードしています");try{const u=await kt(fl);BG.msg&&v(BG.msg+"(元の画像のまま保存します)");const ext=u.type==="image/png"?"png":"webp",pth="ge-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
       await S(()=>ad?c.from("game_enemies").insert(i).select("id"):c.from("game_enemies").update(i).eq("id",t.id).select("id"),"保存しました")&&gmEnemies()
@@ -315,6 +321,110 @@ function gvEdit(t,chars,evs){
     }
   })
 }
+function iedLoad(src){return new Promise((ok,ng)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=ng;if(typeof src==="string"){if(!/^(blob|data):/.test(src))im.crossOrigin="anonymous";im.src=src}else im.src=URL.createObjectURL(src)})}
+function imgEdit(src){
+  return new Promise(async res=>{
+    const old=document.getElementById("ied");old&&old.remove();
+    const dlg=document.createElement("dialog");dlg.id="ied";
+    dlg.style.cssText="width:min(98vw,1000px);max-width:98vw;max-height:96vh;padding:10px;border-radius:12px;overflow:auto";
+    const TOOLS=[["sel","選ぶ・動かす"],["pen","ペン"],["er","消しゴム"],["rect","四角"],["ell","丸"],["line","線"],["arrow","矢印"],["text","文字"],["crop","切り抜き"]];
+    dlg.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px">
+<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b class="grow">画像を編集</b><button class="btn sm" data-a="undo">元に戻す</button><button class="btn sm" data-a="redo">やり直し</button><button class="btn sm" data-a="del">選んだものを消す</button><button class="btn" data-a="cancel">やめる</button><button class="btn pri" data-a="ok">完了</button></div>
+<div class="row" style="gap:6px;flex-wrap:wrap" id="iedTools">${TOOLS.map(t=>`<button class="btn sm" data-tool="${t[0]}">${t[1]}</button>`).join("")}<button class="btn sm" data-a="addimg">画像を追加</button><input type="file" id="iedFile" accept="image/*" multiple hidden><button class="btn sm pri" data-a="crop" id="iedCropB" hidden>切り抜きを決定</button></div>
+<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label class="small">色 <input type="color" id="iedC" value="#e5484d"></label><label class="small">太さ <input type="range" id="iedS" min="1" max="60" value="6"></label><label class="small"><input type="checkbox" id="iedF"> 図形を塗りつぶす</label><input class="in" id="iedT" placeholder="文字を入れてから、画像の上をクリック" style="width:230px"><label class="small">文字の大きさ <input class="in" id="iedTS" type="number" min="8" max="400" value="48" style="width:72px"></label><label class="small">キャンバス <input class="in" id="iedW" type="number" min="16" max="2048" style="width:78px"> × <input class="in" id="iedH" type="number" min="16" max="2048" style="width:78px"></label><label class="small"><input type="checkbox" id="iedBg"> 背景を白にして保存</label></div>
+<div style="overflow:auto;max-height:60vh;border:1px solid #bbb;border-radius:8px;background:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/16px 16px"><canvas id="iedCv" style="display:block;max-width:100%;touch-action:none;margin:0 auto"></canvas></div>
+<div class="small mut">「画像を追加」や、貼りつけ(Ctrl+V)で、画像を何枚でも重ねられます。「選ぶ・動かす」で、動かしたり、右下の四角で、大きさを変えたりできます。透明なところは、透明のまま保存します。</div></div>`;
+    document.body.appendChild(dlg);
+    const Q=s=>dlg.querySelector(s),cv=Q("#iedCv"),cx=cv.getContext("2d");
+    const S={W:512,H:512,items:[],sel:-1,crop:null},hist=[],redo=[];let tool="sel",drag=null;
+    const clone=it=>Object.assign({},it,it.pts?{pts:it.pts.map(p=>p.slice())}:{});
+    const snap=()=>({W:S.W,H:S.H,items:S.items.map(clone)});
+    const push=()=>{hist.push(snap());hist.length>60&&hist.shift();redo.length=0};
+    const restore=sn=>{S.W=sn.W;S.H=sn.H;S.items=sn.items.map(clone);S.sel=-1;S.crop=null;sync()};
+    const font=it=>`bold ${it.size}px sans-serif`;
+    function bbox(it){
+      if(it.t==="img")return{x:it.x,y:it.y,w:it.w,h:it.h};
+      if(it.t==="text"){cx.save();cx.font=font(it);const w=cx.measureText(it.text).width;cx.restore();return{x:it.x,y:it.y,w:w,h:it.size*1.2}}
+      if(it.t==="pen"){let a=1e9,b=1e9,c=-1e9,d=-1e9;it.pts.forEach(p=>{a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1])});const pd=it.s/2;return{x:a-pd,y:b-pd,w:c-a+it.s,h:d-b+it.s}}
+      const x=Math.min(it.x1,it.x2),y=Math.min(it.y1,it.y2);return{x:x,y:y,w:Math.abs(it.x2-it.x1),h:Math.abs(it.y2-it.y1)}
+    }
+    function drawItem(c,it){
+      c.save();
+      if(it.t==="img")c.drawImage(it.img,it.x,it.y,it.w,it.h);
+      else if(it.t==="pen"){c.globalCompositeOperation=it.er?"destination-out":"source-over";c.strokeStyle=it.c;c.fillStyle=it.c;c.lineWidth=it.s;c.lineCap="round";c.lineJoin="round";c.beginPath();const p=it.pts;if(p.length===1){c.arc(p[0][0],p[0][1],it.s/2,0,7);c.fill()}else{c.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)c.lineTo(p[i][0],p[i][1]);c.stroke()}}
+      else if(it.t==="rect"||it.t==="ell"){const b=bbox(it);c.strokeStyle=it.c;c.fillStyle=it.c;c.lineWidth=it.s;c.lineJoin="round";c.beginPath();if(it.t==="rect")c.rect(b.x,b.y,b.w,b.h);else c.ellipse(b.x+b.w/2,b.y+b.h/2,Math.max(.5,b.w/2),Math.max(.5,b.h/2),0,0,Math.PI*2);it.fill?c.fill():c.stroke()}
+      else if(it.t==="line"||it.t==="arrow"){c.strokeStyle=it.c;c.fillStyle=it.c;c.lineWidth=it.s;c.lineCap="round";c.beginPath();c.moveTo(it.x1,it.y1);c.lineTo(it.x2,it.y2);c.stroke();if(it.t==="arrow"){const an=Math.atan2(it.y2-it.y1,it.x2-it.x1),hl=Math.max(12,it.s*3.2);c.beginPath();c.moveTo(it.x2,it.y2);c.lineTo(it.x2-hl*Math.cos(an-.45),it.y2-hl*Math.sin(an-.45));c.lineTo(it.x2-hl*Math.cos(an+.45),it.y2-hl*Math.sin(an+.45));c.closePath();c.fill()}}
+      else if(it.t==="text"){c.font=font(it);c.textBaseline="top";c.fillStyle=it.c;c.fillText(it.text,it.x,it.y)}
+      c.restore()
+    }
+    function render(){
+      cx.clearRect(0,0,S.W,S.H);S.items.forEach(it=>drawItem(cx,it));
+      const k=S.W/Math.max(1,cv.getBoundingClientRect().width||S.W);
+      if(S.sel>=0&&S.items[S.sel]){const b=bbox(S.items[S.sel]);cx.save();cx.strokeStyle="#2250d8";cx.lineWidth=1.5*k;cx.setLineDash([6*k,4*k]);cx.strokeRect(b.x,b.y,b.w,b.h);cx.setLineDash([]);cx.fillStyle="#fff";cx.fillRect(b.x+b.w-6*k,b.y+b.h-6*k,12*k,12*k);cx.strokeRect(b.x+b.w-6*k,b.y+b.h-6*k,12*k,12*k);cx.restore()}
+      if(S.crop){const a=S.crop,x=Math.min(a.x1,a.x2),y=Math.min(a.y1,a.y2),w=Math.abs(a.x2-a.x1),h=Math.abs(a.y2-a.y1);cx.save();cx.fillStyle="rgba(0,0,0,.45)";cx.fillRect(0,0,S.W,y);cx.fillRect(0,y+h,S.W,S.H-y-h);cx.fillRect(0,y,x,h);cx.fillRect(x+w,y,S.W-x-w,h);cx.strokeStyle="#fff";cx.lineWidth=2*k;cx.strokeRect(x,y,w,h);cx.restore()}
+      Q("#iedCropB").hidden=!(S.crop&&Math.abs(S.crop.x2-S.crop.x1)>8&&Math.abs(S.crop.y2-S.crop.y1)>8);
+    }
+    function sync(){cv.width=S.W;cv.height=S.H;Q("#iedW").value=S.W;Q("#iedH").value=S.H;[...dlg.querySelectorAll("[data-tool]")].forEach(b=>b.classList.toggle("pri",b.dataset.tool===tool));render()}
+    const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*S.W/r.width,(e.clientY-r.top)*S.H/r.height]};
+    const col=()=>Q("#iedC").value,sz=()=>+Q("#iedS").value||6;
+    const hit=(x,y)=>{for(let i=S.items.length-1;i>=0;i--){const it=S.items[i];if(it.t==="pen"&&it.er)continue;const b=bbox(it),pd=8;if(x>=b.x-pd&&x<=b.x+b.w+pd&&y>=b.y-pd&&y<=b.y+b.h+pd)return i}return-1};
+    function move(it,dx,dy){if(it.t==="pen")it.pts.forEach(p=>{p[0]+=dx;p[1]+=dy});else if(it.x1!=null){it.x1+=dx;it.x2+=dx;it.y1+=dy;it.y2+=dy}else{it.x+=dx;it.y+=dy}}
+    function resize(it,x,y){const b=bbox(it);
+      if(it.t==="img"){const r=it.h0/it.w0;it.w=Math.max(8,x-it.x);it.h=it.w*r}
+      else if(it.t==="text")it.size=Math.max(8,Math.round((y-it.y)/1.2));
+      else if(it.t==="pen"){const sx=Math.max(.05,(x-b.x)/Math.max(1,b.w)),sy=Math.max(.05,(y-b.y)/Math.max(1,b.h));it.pts.forEach(p=>{p[0]=b.x+(p[0]-b.x)*sx;p[1]=b.y+(p[1]-b.y)*sy})}
+      else if(it.t==="line"||it.t==="arrow"){it.x2=x;it.y2=y}
+      else{if(it.x2>=it.x1)it.x2=Math.max(it.x1+4,x);else it.x1=Math.max(it.x2+4,x);if(it.y2>=it.y1)it.y2=Math.max(it.y1+4,y);else it.y1=Math.max(it.y2+4,y)}}
+    cv.onpointerdown=e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}const[x,y]=pos(e),k=S.W/(cv.getBoundingClientRect().width||S.W);
+      if(tool==="sel"){
+        if(S.sel>=0&&S.items[S.sel]){const b=bbox(S.items[S.sel]);if(Math.abs(x-(b.x+b.w))<=10*k&&Math.abs(y-(b.y+b.h))<=10*k){push();drag={k:"resize",it:S.items[S.sel]};return}}
+        const i=hit(x,y);S.sel=i;if(i>=0){push();drag={k:"move",it:S.items[i],lx:x,ly:y}}render();return}
+      S.sel=-1;
+      if(tool==="pen"||tool==="er"){push();const it={t:"pen",pts:[[x,y]],c:col(),s:sz(),er:tool==="er"};S.items.push(it);drag={k:"pen",it:it};render();return}
+      if(tool==="rect"||tool==="ell"||tool==="line"||tool==="arrow"){push();const it={t:tool,x1:x,y1:y,x2:x,y2:y,c:col(),s:sz(),fill:Q("#iedF").checked};S.items.push(it);drag={k:"shape",it:it};render();return}
+      if(tool==="text"){const tx=Q("#iedT").value;if(!tx){v("先に、入れたい文字を、入力してください");return}push();S.items.push({t:"text",x:x,y:y,text:tx,size:+Q("#iedTS").value||48,c:col()});S.sel=S.items.length-1;tool="sel";sync();return}
+      if(tool==="crop"){S.crop={x1:x,y1:y,x2:x,y2:y};drag={k:"crop"};render()}
+    };
+    cv.onpointermove=e=>{if(!drag)return;const[x,y]=pos(e);
+      if(drag.k==="move"){move(drag.it,x-drag.lx,y-drag.ly);drag.lx=x;drag.ly=y}
+      else if(drag.k==="resize")resize(drag.it,x,y);
+      else if(drag.k==="pen")drag.it.pts.push([x,y]);
+      else if(drag.k==="shape"){drag.it.x2=x;drag.it.y2=y}
+      else if(drag.k==="crop"){S.crop.x2=x;S.crop.y2=y}
+      render()};
+    cv.onpointerup=cv.onpointercancel=()=>{if(drag&&drag.k==="shape"){const it=drag.it;if(Math.abs(it.x2-it.x1)+Math.abs(it.y2-it.y1)<4){S.items.pop();hist.pop()}else if((it.t==="rect"||it.t==="ell")){const b=bbox(it);it.x1=b.x;it.y1=b.y;it.x2=b.x+b.w;it.y2=b.y+b.h}}drag=null;render()};
+    async function addImg(file,first){let im;try{im=await iedLoad(file)}catch{v("画像を読み込めませんでした");return false}
+      const w0=im.naturalWidth,h0=im.naturalHeight;
+      if(first||(!S.items.length)){const k=Math.min(1,1024/Math.max(w0,h0));S.W=Math.max(16,Math.round(w0*k));S.H=Math.max(16,Math.round(h0*k));S.items.push({t:"img",img:im,x:0,y:0,w:S.W,h:S.H,w0:w0,h0:h0})}
+      else{const k=Math.min(1,S.W*.6/w0,S.H*.6/h0),w=w0*k,h=h0*k;S.items.push({t:"img",img:im,x:(S.W-w)/2,y:(S.H-h)/2,w:w,h:h,w0:w0,h0:h0});S.sel=S.items.length-1}
+      return true}
+    if(src){const ok=await addImg(src,true);!ok&&v("もとの画像は、読み込めませんでした(外部の画像は、編集できないことがあります)。画像を入れなおしてください")}
+    sync();
+    const doUndo=()=>{if(!hist.length)return;redo.push(snap());restore(hist.pop())},doRedo=()=>{if(!redo.length)return;hist.push(snap());restore(redo.pop())};
+    const done=r=>{dlg.close();dlg.remove();res(r)};
+    dlg.addEventListener("cancel",e=>{e.preventDefault();done(null)});
+    dlg.onclick=async e=>{const t=e.target.closest("[data-tool],[data-a]");if(!t)return;
+      if(t.dataset.tool){tool=t.dataset.tool;if(tool!=="crop")S.crop=null;if(tool!=="sel")S.sel=-1;sync();return}
+      const a=t.dataset.a;
+      if(a==="undo")doUndo();else if(a==="redo")doRedo();
+      else if(a==="del"){if(S.sel>=0){push();S.items.splice(S.sel,1);S.sel=-1;render()}}
+      else if(a==="addimg")Q("#iedFile").click();
+      else if(a==="crop"){const c=S.crop;if(!c)return;const x=Math.max(0,Math.round(Math.min(c.x1,c.x2))),y=Math.max(0,Math.round(Math.min(c.y1,c.y2))),w=Math.min(S.W-x,Math.round(Math.abs(c.x2-c.x1))),h=Math.min(S.H-y,Math.round(Math.abs(c.y2-c.y1)));if(w<8||h<8)return;push();S.items.forEach(it=>move(it,-x,-y));S.W=w;S.H=h;S.crop=null;tool="sel";sync()}
+      else if(a==="cancel")done(null);
+      else if(a==="ok"){S.crop=null;S.sel=-1;render();try{const out=document.createElement("canvas");out.width=S.W;out.height=S.H;const o=out.getContext("2d"),tmp=document.createElement("canvas");tmp.width=S.W;tmp.height=S.H;const tc=tmp.getContext("2d");S.items.forEach(it=>drawItem(tc,it));if(Q("#iedBg").checked){o.fillStyle="#fff";o.fillRect(0,0,S.W,S.H)}o.drawImage(tmp,0,0);const blob=await new Promise(r=>out.toBlob(r,"image/png"));if(!blob)throw 0;done(new File([blob],"edited.png",{type:"image/png"}))}catch{v("保存できませんでした。外部の画像が入っていると、保存できないことがあります(画像を入れなおしてください)")}}};
+    Q("#iedFile").onchange=async()=>{const fs=[...Q("#iedFile").files];if(!fs.length)return;push();for(const f of fs)await addImg(f,!1);Q("#iedFile").value="";sync()};
+    const sizeCh=()=>{const w=Math.min(2048,Math.max(16,+Q("#iedW").value||S.W)),h=Math.min(2048,Math.max(16,+Q("#iedH").value||S.H));if(w===S.W&&h===S.H)return;push();S.W=w;S.H=h;sync()};
+    Q("#iedW").onchange=sizeCh;Q("#iedH").onchange=sizeCh;
+    const applyStyle=()=>{const it=S.items[S.sel];if(!it)return;if(it.c!=null)it.c=col();if(it.s!=null)it.s=sz();render()};
+    Q("#iedC").oninput=applyStyle;Q("#iedS").oninput=applyStyle;
+    dlg.addEventListener("paste",async e=>{const fs=[...(e.clipboardData&&e.clipboardData.files||[])].filter(z=>/^image\//.test(z.type));if(!fs.length)return;e.preventDefault();e.stopPropagation();push();for(const f of fs)await addImg(f,!1);sync()});
+    dlg.addEventListener("keydown",e=>{if((e.key==="Delete"||e.key==="Backspace")&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&S.sel>=0){e.preventDefault();push();S.items.splice(S.sel,1);S.sel=-1;render()}else if((e.ctrlKey||e.metaKey)&&e.key==="z"){e.preventDefault();e.shiftKey?doRedo():doUndo()}});
+    window.addEventListener("resize",render);
+    dlg.showModal();
+  });
+}
+function iedAttach(root){root.querySelectorAll&&root.querySelectorAll("input[type=file]").forEach(inp=>{if(inp.dataset.ied||inp.closest("#ied")||!/image/.test(inp.accept||""))return;inp.dataset.ied="1";const b=document.createElement("button");b.type="button";b.className="btn sm";b.textContent="画像を編集";b.title="書く・切り抜き・画像を重ねる・図形";inp.after(b);b.onclick=async()=>{let src=inp.files&&inp.files[0]||null;if(!src){const im=inp.parentElement&&inp.parentElement.querySelector("img");im&&im.getAttribute("src")&&im.style.display!=="none"&&(src=im.getAttribute("src"))}const f=await imgEdit(src);if(!f)return;const dt=new DataTransfer;dt.items.add(f);inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:!0}))}})}
+function iedInit(){iedAttach(document.body);new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>n.nodeType===1&&iedAttach(n)))).observe(document.body,{childList:!0,subtree:!0})}
 const GM_SOL=ch=>"#Bb?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
@@ -341,17 +451,17 @@ async function gmEdit(row,all){
   if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
   const CELL=28,NR=GG.ROWS;
   let lib=[],chs=[];try{const[le,lc]=await Promise.all([c.from("game_enemies").select("*").order("sort"),c.from("game_chars").select("*").order("sort")]);lib=le.error?[]:(le.data||[]);chs=lc.error?[]:(lc.data||[])}catch{}
-  const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed}:{id:df.id,name:df.name,img:df.img,speed:df.speed}})}
+  const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h}:{id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh}})}
   const imgs={},loadImg=pth=>{if(!pth)return null;if(!imgs[pth]){const im=new Image;im.onload=()=>{draw(),palImgs()},im.src=st(pth),imgs[pth]=im}return imgs[pth]};
   const okImg=im=>im&&im.complete&&im.naturalWidth?im:null;
   const eMap=()=>{const m={};Object.keys(edefs).forEach(dg=>{m[dg]={imgEl:okImg(loadImg(edefs[dg].img))}});return m};
   let warned=!1;
   const usedDigits=()=>{const s=new Set;rows.forEach(r=>r.forEach(cc=>{cc>="1"&&cc<="8"&&s.add(cc)}));return s};
-  const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
+  const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
   const heroOpts='<option value="">ふつうの青いキャラ</option>'+chs.map(z=>`<option value="${o(z.id)}">${o(z.name)}${z.starter?"(スターター)":""}</option>`).join("");
   let heroId="";try{heroId=localStorage.getItem("admin.gmHero")||""}catch{}
   const heroChar=()=>chs.find(z=>z.id===heroId)||null;
-  const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{}}:null};
+  const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{},hitW:z.hit_w,hitH:z.hit_h}:null};
   const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
   const W=()=>rows[0].length,snap=()=>{hist.push(rows.map(r=>r.join("")));hist.length>60&&hist.shift()};
@@ -406,7 +516,7 @@ async function gmEdit(row,all){
   d("#geGround").onclick=()=>{snap();for(let y=NR-2;y<NR;y++)rows[y]=rows[y].map(()=>"#");draw()};
   d("#geClear").onclick=()=>L("ぜんぶ消します(「ひとつもどす」で、もどせます)。よろしいですか?",()=>{snap();rows=rows.map(r=>r.map(()=>"."));draw()},"消す");
   d("#geBack").onclick=()=>C.game();
-  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed})});return{rows:rws,theme,enemies:en}};
+  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh})});return{rows:rws,theme,enemies:en}};
   d("#geTest").onclick=()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,onExit(){},onClear(){}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
@@ -471,5 +581,5 @@ var FFL="any";C.feats=async()=>{const[a,b]=await Promise.all([c.rpc("admin_featu
 2026年10月10日`;C.pages=async()=>{const t=await c.from("app_settings").select("key,value"),a=e=>((t.data||[]).find(s=>s.key===e)||{value:""}).value;q(`<h2>ページ</h2>${_t.map(e=>`<div class="card"><div class="row"><b class="grow">${e[1]}</b>${e[0]==="page_terms"?'<button class="btn sm" id="dt">初期の規約を入れる</button>':""}</div><textarea class="in" data-p="${e[0]}" rows="${e[0]==="page_terms"?16:10}" style="margin-top:8px;resize:vertical;line-height:1.7">${o(a(e[0]))}</textarea><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn pri" data-sv="${e[0]}">保存</button></div></div>`).join("")}`);const n=d("#dt");n&&(n.onclick=()=>{document.querySelector("[data-p=page_terms]").value=St}),d("#main").onclick=async e=>{const s=e.target.closest("[data-sv]");if(!s)return;const i=s.dataset.sv;try{await O(i,document.querySelector('[data-p="'+i+'"]').value.trim()),v("保存しました")}catch(l){v(M(l))}}},C.set=async()=>{const t=await c.from("app_settings").select("key,value"),a=(e,s)=>((t.data||[]).find(i=>i.key===e)||{value:s}).value,n=+a("user_cap_mb",100);q(`<h2>設定</h2><div class="card"><b>1人あたりのPDF保存上限</b><p class="mut small">Supabaseの無料枠は全体で1GBです。人数に合わせて調整してください(例: 10人なら100MB)。</p><div class="row"><input class="in" id="cap" type="number" min="1" style="max-width:160px" value="${n}"><span>MB</span><button class="btn pri" id="sc">保存</button></div></div>
   <div class="card"><b>アプリの情報</b><p class="mut small">ユーザーの設定画面に表示されます。</p><div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px">${rt.map(e=>`<label class="small mut">${e[1]}<input class="in" data-i="${e[0]}" maxlength="60" value="${o(a(e[0],e[2]))}"></label>`).join("")}<div class="row" style="justify-content:flex-end"><button class="btn pri" id="si">保存</button></div></div></div>
   <div class="card"><b>アプリの通知</b><div class="row" style="margin-top:8px"><span class="grow mut small" id="pinfo">確認中…</span><button class="btn pri" id="pgo">通知を準備する</button></div></div>
-  <div class="card"><b>コイン</b><div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px">${ot.map(e=>`<label class="small mut">${e[1]}<input class="in" data-k="${e[0]}" type="${e[3]}" ${e[3]==="number"?'min="0"':""} value="${o(a(e[0],e[2]))}"></label>`).join("")}<div class="row" style="justify-content:flex-end"><button class="btn pri" id="sk">保存</button></div></div></div>`),(async()=>{const e=await c.rpc("admin_push_info"),s=d("#pinfo");s&&(s.textContent=e.error?"確認できません":e.data.ready?"準備済み・登録 "+e.data.subs+"人":"まだ準備されていません",!e.error&&e.data.ready&&(d("#pgo").textContent="鍵を作り直す"))})(),d("#pgo").onclick=()=>{const e=d("#pgo").textContent==="鍵を作り直す",s=async()=>{try{const i=await ft(),l=await c.rpc("admin_set_vapid",{p_pub:i.pub,p_priv:i.priv});if(l.error)throw l.error;v("準備できました"),$("set")}catch(i){v(M(i))}};e?L("鍵を作り直すと、通知をオンにしていた人は、もう一度オンにする必要があります。作り直しますか?",s,"作り直す"):s()},d("#si").onclick=async()=>{try{for(const e of rt)await O(e[0],document.querySelector('[data-i="'+e[0]+'"]').value.trim());v("保存しました")}catch(e){v(M(e))}},d("#sc").onclick=async()=>{const e=Math.max(1,Math.round(+d("#cap").value||0));try{await O("user_cap_mb",e),v("保存しました")}catch(s){v(M(s))}},d("#sk").onclick=async()=>{try{for(const e of ot){let i=document.querySelector('[data-k="'+e[0]+'"]').value.trim();if(e[3]==="number")i=String(Math.max(0,Math.round(+i||0)));else if(!/^(\d+:\d+)(,\d+:\d+)*$/.test(i)&&i!==""){v("ログインボーナスは「1:2,5:2」の形で入力してください");return}await O(e[0],i)}v("保存しました")}catch(e){v(M(e))}}},document.addEventListener("paste",e=>{const cd=e.clipboardData;if(!cd)return;const fl=[...(cd.files||[])].filter(z=>/^image\//.test(z.type));if(!fl.length)return;const dl=document.querySelector("dialog[open]"),root=dl||document,ins=[...root.querySelectorAll("input[type=file]")].filter(i=>!i.disabled&&(!i.accept||/image|\*/.test(i.accept))&&(dl||i.offsetParent!==null));if(!ins.length)return;const inp=ins[ins.length-1];e.preventDefault();try{const dt=new DataTransfer;inp.multiple?fl.forEach(z=>dt.items.add(z)):dt.items.add(fl[0]);inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:!0}));v("画像を貼りつけました")}catch{v("貼りつけられませんでした")}});ct()})();
+  <div class="card"><b>コイン</b><div class="row" style="flex-direction:column;align-items:stretch;margin-top:8px">${ot.map(e=>`<label class="small mut">${e[1]}<input class="in" data-k="${e[0]}" type="${e[3]}" ${e[3]==="number"?'min="0"':""} value="${o(a(e[0],e[2]))}"></label>`).join("")}<div class="row" style="justify-content:flex-end"><button class="btn pri" id="sk">保存</button></div></div></div>`),(async()=>{const e=await c.rpc("admin_push_info"),s=d("#pinfo");s&&(s.textContent=e.error?"確認できません":e.data.ready?"準備済み・登録 "+e.data.subs+"人":"まだ準備されていません",!e.error&&e.data.ready&&(d("#pgo").textContent="鍵を作り直す"))})(),d("#pgo").onclick=()=>{const e=d("#pgo").textContent==="鍵を作り直す",s=async()=>{try{const i=await ft(),l=await c.rpc("admin_set_vapid",{p_pub:i.pub,p_priv:i.priv});if(l.error)throw l.error;v("準備できました"),$("set")}catch(i){v(M(i))}};e?L("鍵を作り直すと、通知をオンにしていた人は、もう一度オンにする必要があります。作り直しますか?",s,"作り直す"):s()},d("#si").onclick=async()=>{try{for(const e of rt)await O(e[0],document.querySelector('[data-i="'+e[0]+'"]').value.trim());v("保存しました")}catch(e){v(M(e))}},d("#sc").onclick=async()=>{const e=Math.max(1,Math.round(+d("#cap").value||0));try{await O("user_cap_mb",e),v("保存しました")}catch(s){v(M(s))}},d("#sk").onclick=async()=>{try{for(const e of ot){let i=document.querySelector('[data-k="'+e[0]+'"]').value.trim();if(e[3]==="number")i=String(Math.max(0,Math.round(+i||0)));else if(!/^(\d+:\d+)(,\d+:\d+)*$/.test(i)&&i!==""){v("ログインボーナスは「1:2,5:2」の形で入力してください");return}await O(e[0],i)}v("保存しました")}catch(e){v(M(e))}}},document.addEventListener("paste",e=>{const cd=e.clipboardData;if(!cd)return;const fl=[...(cd.files||[])].filter(z=>/^image\//.test(z.type));if(!fl.length)return;if(document.querySelector("#ied[open]"))return;const dl=[...document.querySelectorAll("dialog[open]")].pop(),root=dl||document,ins=[...root.querySelectorAll("input[type=file]")].filter(i=>!i.disabled&&(!i.accept||/image|\*/.test(i.accept))&&(dl||i.offsetParent!==null));if(!ins.length)return;const inp=ins[ins.length-1];e.preventDefault();try{const dt=new DataTransfer;inp.multiple?fl.forEach(z=>dt.items.add(z)):dt.items.add(fl[0]);inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:!0}));v("画像を貼りつけました")}catch{v("貼りつけられませんでした")}});iedInit();ct()})();
 </script></body></html>
