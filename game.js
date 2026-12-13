@@ -48,7 +48,8 @@
     { t: "slow", n: "遅延(ボタンで、まわりのてきを遅くする)" },
     { t: "dash", n: "ダッシュ(減速しないと、速度ゲージがたまる)" },
     { t: "approach", n: "接近(ボタンで前へ素早く進む)" },
-    { t: "hip_wave", n: "ヒップドロップの衝撃波(横のてきもたおす)" }
+    { t: "hip_wave", n: "ヒップドロップの衝撃波(横のてきもたおす)" },
+    { t: "grenade", n: "手りゅう弾(ボタンで前に転がす)" }
   ];
   function abilityText(ab) {
     if (!ab || !ab.type) return "なし";
@@ -60,6 +61,7 @@
     if (ab.type === "slow") return "ボタンで" + (ab.sec || 4) + "秒間、まわり" + (ab.radius || 4) + "マスのてきの速さが、" + (ab.pct || 50) + "%になる。つぎに使えるまで" + (ab.cd || 10) + "秒";
     if (ab.type === "dash") return "走って、速さが出ると、速度ゲージがたまりはじめる(減速しなければ、たまり続ける)。満タンで、速さが" + (ab.mul || 180) + "%。満タンまで" + (ab.fill || 3) + "秒";
     if (ab.type === "approach") return "ボタンで、進む向きに" + (ab.tiles || 3) + "マス、素早く進む(空中でも使える)。つぎに使えるまで" + (ab.cd || 4) + "秒";
+    if (ab.type === "grenade") return "ボタンで、前に手りゅう弾を転がす(約" + (ab.dist || 5) + "マス進む)。" + (ab.fuse || 2) + "秒後に爆発して、まわり" + (ab.radius || 2) + "マスのてきをたおす。つぎに使えるまで" + (ab.cd || 6) + "秒";
     if (ab.type === "hip_wave") return "ヒップドロップで、横" + (ab.radius || 2) + "マスのてきも、たおせる";
     return "なし";
   }
@@ -351,12 +353,13 @@
     var sMul = 0.7 + 0.06 * spdLv, jVel = jumpVel(jmpLv), jMul = jVel / 9.6;
     var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
     var gSec = clamp(ab.sec || (abType === "invincible" ? 3 : 5), 1, 15), gCd = clamp(ab.cd || 12, gSec, 60), hEvery = clamp(Math.round(ab.every || 10), 1, 100), mRad = clamp(ab.radius || 2.5, 1, 5) * TS;
-    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow";
+    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow" || abType === "grenade";
+    var gDist = clamp(ab.dist || 5, 2, 12) * TS, gFuse = Math.round(clamp(ab.fuse || 2, 0.5, 5) * 60), gRad = clamp(ab.radius || 2, 1, 5) * TS, gCdv = Math.round(clamp(ab.cd || 6, 1, 60) * 60);
     var slowPct = abType === "slow" ? clamp(ab.pct || 50, 10, 90) / 100 : 1, slowR = clamp(ab.radius || 4, 1, 8) * TS, slowSec = clamp(ab.sec || 4, 1, 15), slowCd = clamp(ab.cd || 10, slowSec, 60);
     var dFill = clamp(ab.fill || 3, 1, 10) * 60, dMul = clamp(ab.mul || 180, 120, 300) / 100;
     var hitW = clamp(Math.round(hero && hero.hitW || 24), 8, 48), hitH = clamp(Math.round(hero && hero.hitH || 28), 8, 48), hox = clamp(Math.round(hero && hero.hitX || 0), -32, 32), hoy = clamp(Math.round(hero && hero.hitY || 0), -32, 32);
     var aTiles = clamp(ab.tiles || 3, 1, 8), aCd = clamp(ab.cd || 4, 1, 30) * 60, hWave = abType === "hip_wave" ? clamp(ab.radius || 2, 1, 5) : 0;
-    var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : "せっきん");
+    var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : abType === "grenade" ? gCdv : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : abType === "grenade" ? "手りゅう弾" : "せっきん");
     var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -jVel, STOMP = -6.8, CUT = -3.2;
 
     var root = document.createElement("div");
@@ -366,7 +369,7 @@
       '<div class="mg-stage"><canvas class="mg-cv"></canvas>' +
       '<button class="mg-pause" aria-label="ポーズ"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>' +
       '<div class="mg-probe"></div><div class="mg-ctl"><div class="mg-stick" aria-label="スティック"><div class="mg-knob"></div></div>' +
-      '<div class="mg-act">' + (isBtn ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t">' + skLabel + '</span></button>' : "") +
+      '<div class="mg-act">' + (isBtn ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t"' + (skLabel.length > 4 ? ' style="font-size:10px"' : "") + '>' + skLabel + '</span></button>' : "") +
       '<button class="mg-b hip" data-k="hip" aria-label="ヒップドロップ">' + svgArrow("M6 7l6 6 6-6M6 14l6 6 6-6") + '<span>ドロップ</span></button>' +
       '<button class="mg-b jump" data-k="jump" aria-label="ジャンプ">' + svgArrow("M6 14l6-6 6 6") + '<span>ジャンプ</span></button></div></div>';
     parent.appendChild(root);
@@ -374,7 +377,7 @@
 
     var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false };
     var shake = 0;
-    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, trailA = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
+    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, stompG = 0, grenades = [], trailA = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
@@ -390,7 +393,7 @@
           var plain = c === "e" || c === "f" || c === "h", edf = plain ? null : enemyDefs[c], esp = clamp(Math.round(edf && edf.speed || 5), 1, 9);
           var ew = clamp(Math.round(edf && edf.hw || 26), 8, 56), eh = clamp(Math.round(edf && edf.hh || 22), 8, 56), ex0 = x * TS + TS / 2 - ew / 2, ey0 = y * TS + TS - eh;
           enemies.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c, hx: clamp(Math.round(edf && edf.hx || 0), -32, 32), hy: clamp(Math.round(edf && edf.hy || 0), -32, 32),
-            kind: c === "f" ? "fly" : c === "h" ? "hop" : "", ox: ex0, by: ey0, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
+            kind: c === "f" ? "fly" : c === "h" ? "hop" : (edf && (edf.kind === "fly" || edf.kind === "hop" || edf.kind === "still") ? edf.kind : ""), ox: ex0, by: ey0, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
           grid[y][x] = ".";
         }
         else if (c === "o" || c === "?" || c === "b") totalCoins++;
@@ -402,7 +405,7 @@
       }
       p = { x: startPt.x + 12 - hitW / 2, y: startPt.y + 28 - hitH, w: hitW, h: hitH, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
       inp.hp = false; inp.sk = false;
-      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
+      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; stompG = 0; grenades = []; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
     }
 
@@ -453,6 +456,7 @@
       if (isGh) { ghostT = Math.round(gSec * 60); abCd = Math.round(gCd * 60); }
       else if (abType === "approach") { if (p.hip || blinkT > 0) return; blinkT = 8; blinkV = p.face * aTiles * TS / 8; abCd = aCd; p.vy = 0; }
       else if (abType === "slow") { slowT = Math.round(slowSec * 60); abCd = Math.round(slowCd * 60); }
+      else if (abType === "grenade") { grenades.push({ x: p.x + p.w / 2 + p.face * 8 - 5, y: p.y + p.h - 12, w: 10, h: 10, vx: p.face * ((-8 + Math.sqrt(64 + 4 * gDist / 0.24)) / (2 / 0.24)), vy: -2.2, ground: false, gt: 0, t: 0 }); abCd = gCdv; }
       fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2 - 8, t: 0 });
     }
     function setCheckpoint(tx, ty) {
@@ -597,9 +601,9 @@
         } else {
           if (e.kind === "hop" && e.ground && --e.jt <= 0) { e.vy = -7.4; e.jt = 55 + (frames * 7) % 30; e.ground = false; }
           e.vy = Math.min(e.vy + GRAV, MAXFALL);
-          e.x += e.vx * em;
+          e.x += e.kind === "still" ? 0 : e.vx * em;
           if (resolveX(e)) e.vx = -e.vx;
-          else if (e.ground) {
+          else if (e.ground && e.kind !== "still") {
             var fxp = e.vx > 0 ? e.x + e.w + 1 : e.x - 1;
             if (!solid(tile(Math.floor(fxp / TS), Math.floor((e.y + e.h + 1) / TS)))) e.vx = -e.vx;
           }
@@ -607,11 +611,41 @@
           e.y += e.vy; resolveY(e, false);
         }
         if (e.y > ROWS * TS + 100) { enemies.splice(i, 1); continue; }
-        if (state === "play" && ghostT <= 0 && overlap(p, e)) {
-          if (p.vy > 0.5 && (p.y + p.h - e.y) <= (p.hip === 2 ? 34 : 14)) {
-            e.dead = 22; if (p.hip === 2) { hipImpact(false); p.vy = -5.5; } else p.vy = inp.jump ? -9 : STOMP; p.jumping = true;
+      }
+      var vy0 = p.vy, hip0 = p.hip, stomped = 0, hipDone = false, hurt = false;
+      if (state === "play" && ghostT <= 0) {
+        enemies.forEach(function (e) {
+          if (e.dead || !overlap(p, e)) return;
+          if (vy0 > 0.5 && (p.y + p.h - e.y) <= (hip0 === 2 ? 34 : 14)) {
+            e.dead = 22; stomped = hip0 === 2 ? 2 : 1;
+            if (hip0 === 2 && !hipDone) { hipDone = true; hipImpact(false); }
             fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 });
-          } else die();
+          } else hurt = true;
+        });
+        if (stomped) { p.vy = stomped === 2 ? -5.5 : inp.jump ? -9 : STOMP; p.jumping = true; stompG = 10; }
+        else if (hurt && stompG <= 0) die();
+      }
+      if (stompG > 0 && !stomped) stompG--;
+    }
+
+    function stepGrenades() {
+      for (var i = grenades.length - 1; i >= 0; i--) {
+        var g = grenades[i];
+        g.t++; g.vy = Math.min(g.vy + GRAV, MAXFALL);
+        g.x += g.vx; if (resolveX(g)) g.vx = -g.vx * 0.55;
+        g.ground = false; g.y += g.vy; resolveY(g, false);
+        g.gt = g.ground ? 3 : g.gt - 1;
+        if (g.gt > 0) g.vx = Math.abs(g.vx) < 0.12 ? 0 : g.vx - Math.sign(g.vx) * 0.12;
+        if (g.y > ROWS * TS + 100) { grenades.splice(i, 1); continue; }
+        if (g.t >= gFuse) {
+          var gx = g.x + g.w / 2, gy = g.y + g.h / 2;
+          grenades.splice(i, 1); shake = 10;
+          fx.push({ k: "boom", x: gx, y: gy, t: 0, r: gRad });
+          enemies.forEach(function (e) {
+            if (e.dead) return;
+            var dx = e.x + e.w / 2 - gx, dy = e.y + e.h / 2 - gy;
+            if (dx * dx + dy * dy <= gRad * gRad) { e.dead = 22; fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 }); }
+          });
         }
       }
     }
@@ -621,7 +655,7 @@
       if (state === "play") {
         frames++;
         stepPlayer();
-        if (state === "play") stepEnemies();
+        if (state === "play") { stepEnemies(); stepGrenades(); }
       } else if (state === "dead") {
         p.vy = Math.min(p.vy + GRAV, MAXFALL); p.y += p.vy;
         if (--deadT <= 0) { if (lives <= 0) { state = "over"; showOver(); } else build(); }
@@ -674,6 +708,7 @@
         drawTile(ctx, ch, tx * TS, ty * TS + yo, TS, theme, { top: !solid(tile(tx, ty - 1)), t: frames, ph: tx, flag: !(ch === "G" && tile(tx, ty - 1) === "G"), cpOn: !!cpKeys[tx + "," + ty] });
       }
       // てき
+      grenades.forEach(function (g) { var gx = g.x + g.w / 2, gy = g.y + g.h / 2, fl = g.t > gFuse - 40 && Math.floor(g.t / 4) % 2 === 0; ctx.fillStyle = fl ? "#e5484d" : "#3b5a3a"; ctx.beginPath(); ctx.arc(gx, gy, 6, 0, 7); ctx.fill(); ctx.strokeStyle = "#1c2e1c"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = "#c9c9c9"; ctx.fillRect(gx - 2, gy - 9, 4, 4); });
       enemies.forEach(function (e) { drawEnemy(ctx, e.x + e.w / 2 - (e.hx || 0) - 13, e.y + e.h - (e.hy || 0) - 22, 26, 22, frames + e.x, e.dead > 0, e.ch && enemyImgs[e.ch], e.vx > 0 ? 1 : -1, e.kind); });
       // 主人公
       if (state === "dead" || state === "clear" || state === "play" || state === "over") {
@@ -704,6 +739,7 @@
         if (f.k === "coin") { ctx.fillStyle = "rgba(245,184,0," + (1 - f.t / 30) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y + (f.d ? 1 : -1) * f.t * 1.4, 7, 0, 7); ctx.fill(); }
         else if (f.k === "cp") { ctx.fillStyle = "rgba(47,179,109," + (1 - f.t / 30) + ")"; ctx.font = "800 13px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("中間ポイント", f.x, f.y - 6 - f.t * 0.8); }
         else if (f.k === "heal") { ctx.fillStyle = "rgba(46,204,113," + (1 - f.t / 30) + ")"; ctx.font = "800 14px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("HP +1", f.x, f.y - 8 - f.t * 1.2); }
+        else if (f.k === "boom") { var br = f.r * Math.min(1, (f.t + 3) / 9), ba = 1 - f.t / 30; ctx.fillStyle = "rgba(255,170,40," + (0.5 * ba) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y, br, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(255,90,20," + ba + ")"; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = "rgba(255,240,180," + ba + ")"; ctx.beginPath(); ctx.arc(f.x, f.y, br * 0.45, 0, 7); ctx.fill(); }
         else if (f.k === "quake") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x - 6 - f.t * 2, f.y); ctx.lineTo(f.x - 20 - f.t * 3.5, f.y); ctx.moveTo(f.x + 6 + f.t * 2, f.y); ctx.lineTo(f.x + 20 + f.t * 3.5, f.y); ctx.stroke(); }
         else if (f.k === "pop") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y + 8, 4 + f.t * 0.7, 0, 7); ctx.stroke(); }
       });
@@ -712,10 +748,8 @@
       // HUD
       ctx.fillStyle = theme.hud; ctx.font = "800 15px system-ui,-apple-system,sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
       var hudX = 20 + safeL / scale;
-      ctx.fillStyle = "#f5b800"; ctx.beginPath(); ctx.arc(hudX, 24, 8, 0, 7); ctx.fill();
-      ctx.fillStyle = theme.hud; ctx.fillText(coins + " / " + totalCoins, hudX + 14, 25);
       for (var h = 0; h < maxLives; h++) {
-        var hx = hudX + 3 + h * 21, hy = 50;
+        var hx = hudX + 3 + h * 21, hy = 26;
         ctx.beginPath(); heartPath(ctx, hx, hy, 7);
         if (h < lives) { ctx.fillStyle = "#e5484d"; ctx.fill(); ctx.strokeStyle = "#a02328"; ctx.lineWidth = 1; ctx.stroke(); }
         else { ctx.fillStyle = "rgba(0,0,0,.12)"; ctx.fill(); ctx.strokeStyle = "rgba(229,72,77,.55)"; ctx.lineWidth = 1.2; ctx.stroke(); }
@@ -876,7 +910,7 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, grenades: grenades, stompG: stompG, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }

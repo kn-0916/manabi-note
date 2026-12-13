@@ -205,7 +205,8 @@ function gcEdit(t,ranks,chars){
       slow:()=>f1("gcp1","てきの速さ(%・10〜90。小さいほど、遅い)",ab.pct||50,10,90)+f1("gcp2","とどく広さ(マス・1〜8)",ab.radius||4,1,8,.5)+f1("gcp3","遅くしている秒数(1〜15)",ab.sec||4,1,15)+f1("gcp4","つぎに使えるまでの秒数(使いはじめから・60まで)",ab.cd||10,1,60),
       dash:()=>f1("gcp1","ゲージが満タンになるまでの秒数(1〜10。減速しないと、たまり続けます)",ab.fill||3,1,10,.5)+f1("gcp2","満タンのときの速さ(%・120〜300)",ab.mul||180,120,300,10),
       approach:()=>f1("gcp1","進むマス数(1〜8)",ab.tiles||3,1,8)+f1("gcp2","つぎに使えるまでの秒数(1〜30)",ab.cd||4,1,30,.5),
-      hip_wave:()=>f1("gcp1","ヒップドロップが、横に届く広さ(マス・1〜5)",ab.radius||2,1,5,.5)};
+      hip_wave:()=>f1("gcp1","ヒップドロップが、横に届く広さ(マス・1〜5)",ab.radius||2,1,5,.5),
+      grenade:()=>f1("gcp1","転がる距離(マス・2〜12)",ab.dist||5,2,12,.5)+f1("gcp2","爆発するまでの秒数(0.5〜5)",ab.fuse||2,.5,5,.5)+f1("gcp3","爆発の広さ(マス・1〜5)",ab.radius||2,1,5,.5)+f1("gcp4","つぎに使えるまでの秒数(1〜60)",ab.cd||6,1,60)};
     d("#gcp").innerHTML=FS[ty]?FS[ty]():""};
     abParams(d("#gct").value,(t&&t.ability)||{});
     hbBind(n,{cv:"#gchb",img:"#pv",w:"#gchw",h:"#gchh",x:"#gchx",y:"#gchy",dw:24,dh:28,mx:48,kind:"hero"});
@@ -226,6 +227,7 @@ function gcEdit(t,ranks,chars){
       else if(ty==="dash")abil={type:ty,fill:cl(d("#gcp1").value,1,10,3),mul:Math.round(cl(d("#gcp2").value,120,300,180))};
       else if(ty==="approach")abil={type:ty,tiles:Math.round(cl(d("#gcp1").value,1,8,3)),cd:cl(d("#gcp2").value,1,30,4)};
       else if(ty==="hip_wave")abil={type:ty,radius:cl(d("#gcp1").value,1,5,2)};
+      else if(ty==="grenade")abil={type:ty,dist:cl(d("#gcp1").value,2,12,5),fuse:cl(d("#gcp2").value,.5,5,2),radius:cl(d("#gcp3").value,1,5,2),cd:cl(d("#gcp4").value,1,60,6)};
       const i={name:nm,rank:d("#gcr").value,weight:Math.max(1,Math.round(+d("#gcw").value||1)),sort:+d("#gco").value||0,active:d("#gca").checked,hp:Math.round(cl(d("#gch").value,1,9,3)),speed:Math.round(cl(d("#gcs").value,1,9,5)),jump:Math.round(cl(d("#gcj").value,1,40,5)),ability:abil,starter:d("#gcst").checked},fl=d("#pf").files[0];
       {const hw=d("#gchw").value.trim(),hh=d("#gchh").value.trim(),hx=d("#gchx").value.trim(),hy=d("#gchy").value.trim(),cl2=(x,a,b,df)=>Math.min(b,Math.max(a,Math.round(+x||df)));if(hw!==""||(t&&"hit_w"in t))i.hit_w=hw===""?null:cl2(hw,8,48,24);if(hh!==""||(t&&"hit_h"in t))i.hit_h=hh===""?null:cl2(hh,8,48,28);if(hx!==""||(t&&"hit_x"in t))i.hit_x=hx===""?null:cl2(hx,-32,32,0);if(hy!==""||(t&&"hit_y"in t))i.hit_y=hy===""?null:cl2(hy,-32,32,0)}
       _();
@@ -234,13 +236,14 @@ function gcEdit(t,ranks,chars){
     }
   })
 }
+const EN_KINDS=[["walk","歩く(ふつう)"],["fly","とぶ(空を飛んで、ゆれる)"],["hop","はねる(歩きながらジャンプ)"],["still","うごかない"]];
 async function gmEnemies(){
   const r=await c.from("game_enemies").select("*").order("sort");
   if(r.error){q(gmChips("enemies")+'<h2>てきの登録</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_enemies.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
   const list=r.data||[];
   q(`${gmChips("enemies")}<div class="row"><h2 class="grow">てきの登録</h2><button class="btn pri" id="enNew">てきを追加</button></div>
 <p class="mut small">ここで登録した「てき」が、ステージを作る画面の部品に出ます。画像は、背景が透明で、<b>左向き</b>の絵がおすすめです(右へ進むときは、自動で左右が反転します)。すばやさは、5がふつうです。ステージには、使ったてきの写しが入るので、あとからここで消しても、作ったステージは変わりません。画像や速さを直したときは、ステージを開いて、保存しなおすと反映されます。</p>
-<div class="wrap"><table><thead><tr><th>画像</th><th>名前</th><th>すばやさ</th><th>並び</th><th></th></tr></thead><tbody>${list.length?list.map(x=>`<tr><td>${x.img?`<img src="${o(st(x.img))}" alt="" style="width:44px;height:44px;object-fit:contain;display:block">`:'<span class="mut small">なし</span>'}</td><td>${o(x.name)}</td><td>${x.speed}</td><td>${x.sort}</td><td style="white-space:nowrap"><button class="btn sm" data-ene="${o(x.id)}">編集</button> <button class="btn sm bad" data-end="${o(x.id)}">削除</button></td></tr>`).join(""):'<tr><td colspan="5" class="mut">まだてきがいません</td></tr>'}</tbody></table></div>`);
+<div class="wrap"><table><thead><tr><th>画像</th><th>名前</th><th>すばやさ</th><th>動き方</th><th>並び</th><th></th></tr></thead><tbody>${list.length?list.map(x=>`<tr><td>${x.img?`<img src="${o(st(x.img))}" alt="" style="width:44px;height:44px;object-fit:contain;display:block">`:'<span class="mut small">なし</span>'}</td><td>${o(x.name)}</td><td>${x.speed}</td><td>${o((EN_KINDS.find(k=>k[0]===(x.kind||"walk"))||[0,"歩く"])[1])}</td><td>${x.sort}</td><td style="white-space:nowrap"><button class="btn sm" data-ene="${o(x.id)}">編集</button> <button class="btn sm bad" data-end="${o(x.id)}">削除</button></td></tr>`).join(""):'<tr><td colspan="6" class="mut">まだてきがいません</td></tr>'}</tbody></table></div>`);
   d("#enNew").onclick=()=>enEdit(null,list);
   d("#main").onclick=e=>{
     const cvb=e.target.closest("[data-gmv]");if(cvb){GMV=cvb.dataset.gmv;C.game();return}
@@ -254,6 +257,7 @@ function enEdit(t,list){
   D(`<h3 style="margin-top:0">${ad?"てきを追加":"てきを編集"}</h3><div class="row" style="flex-direction:column;align-items:stretch">
   <input class="in" id="enn" placeholder="名前" maxlength="20" value="${o(t?t.name:"")}">
   <div class="row"><label class="small grow">すばやさ(1〜9・5がふつう)<input class="in" id="ens" type="number" min="1" max="9" value="${t?t.speed:5}"></label><label class="small grow">並び順<input class="in" id="eno" type="number" value="${t?t.sort:list.length+1}"></label></div>
+  <label class="small">動き方(この絵のてきが、どう動くか)<select class="in" id="enk">${EN_KINDS.map(k=>`<option value="${k[0]}" ${(t&&t.kind||"walk")===k[0]?"selected":""}>${k[1]}</option>`).join("")}</select></label>
   <div class="small">当たり判定(赤い枠)。枠を、マウスでドラッグすると、動かせます。右下の白い四角で、大きさを変えられます。てきの絵を、クリックしてから、矢印キーでも動かせます(Shift で5pxずつ、Ctrl+矢印で大きさ)。</div>
   <div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><label class="small">幅<input class="in" id="enhw" type="number" min="8" max="56" placeholder="26" style="width:70px" value="${t&&t.hit_w!=null?t.hit_w:""}"></label><label class="small">高さ<input class="in" id="enhh" type="number" min="8" max="56" placeholder="22" style="width:70px" value="${t&&t.hit_h!=null?t.hit_h:""}"></label><label class="small">よこずれ<input class="in" id="enhx" type="number" min="-32" max="32" placeholder="0" style="width:70px" value="${t&&t.hit_x!=null?t.hit_x:""}"></label><label class="small">たてずれ<input class="in" id="enhy" type="number" min="-32" max="32" placeholder="0" style="width:70px" value="${t&&t.hit_y!=null?t.hit_y:""}"></label></div>
   <canvas id="enhb" width="240" height="220" tabindex="0" title="赤い枠が当たり判定です" style="max-width:100%;border:1px dashed #999;border-radius:8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px"></canvas>
@@ -266,6 +270,7 @@ function enEdit(t,list){
     n.querySelector("[data-y]").onclick=async()=>{
       const nm=d("#enn").value.trim();if(!nm){v("名前を入力してください");return}
       const sp=+d("#ens").value,i={name:nm,speed:Math.min(9,Math.max(1,Math.round(isFinite(sp)&&sp!==0?sp:5))),sort:+d("#eno").value||0},fl=d("#pf").files[0];
+      {const kv=d("#enk").value;(kv!=="walk"||(t&&"kind"in t))&&(i.kind=kv)}
       {const hw=d("#enhw").value.trim(),hh=d("#enhh").value.trim(),hx=d("#enhx").value.trim(),hy=d("#enhy").value.trim(),cl2=(x,a,b,df)=>Math.min(b,Math.max(a,Math.round(+x||df)));if(hw!==""||(t&&"hit_w"in t))i.hit_w=hw===""?null:cl2(hw,8,56,26);if(hh!==""||(t&&"hit_h"in t))i.hit_h=hh===""?null:cl2(hh,8,56,22);if(hx!==""||(t&&"hit_x"in t))i.hit_x=hx===""?null:cl2(hx,-32,32,0);if(hy!==""||(t&&"hit_y"in t))i.hit_y=hy===""?null:cl2(hy,-32,32,0)}
       _();
       if(fl){v("画像をアップロードしています");try{const u=await kt(fl);BG.msg&&v(BG.msg+"(元の画像のまま保存します)");const ext=u.type==="image/png"?"png":"webp",pth="ge-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
@@ -606,13 +611,13 @@ async function gmEdit(row,all){
   if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
   const CELL=28,NR=GG.ROWS;
   let lib=[],chs=[];try{const[le,lc]=await Promise.all([c.from("game_enemies").select("*").order("sort"),c.from("game_chars").select("*").order("sort")]);lib=le.error?[]:(le.data||[]);chs=lc.error?[]:(lc.data||[])}catch{}
-  const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y}:{id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy}})}
+  const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y,kind:lb.kind}:{id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind}})}
   const imgs={},loadImg=pth=>{if(!pth)return null;if(!imgs[pth]){const im=new Image;im.onload=()=>{draw(),palImgs()},im.src=st(pth),imgs[pth]=im}return imgs[pth]};
   const okImg=im=>im&&im.complete&&im.naturalWidth?im:null;
   const eMap=()=>{const m={};Object.keys(edefs).forEach(dg=>{m[dg]={imgEl:okImg(loadImg(edefs[dg].img))}});return m};
   let warned=!1;
   const usedDigits=()=>{const s=new Set;rows.forEach(r=>r.forEach(cc=>{cc>="1"&&cc<="8"&&s.add(cc)}));return s};
-  const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
+  const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y,kind:lb.kind};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
   const heroOpts='<option value="">ふつうの青いキャラ</option>'+chs.map(z=>`<option value="${o(z.id)}">${o(z.name)}${z.starter?"(スターター)":""}</option>`).join("");
   let heroId="";try{heroId=localStorage.getItem("admin.gmHero")||""}catch{}
   const heroChar=()=>chs.find(z=>z.id===heroId)||null;
@@ -671,7 +676,7 @@ async function gmEdit(row,all){
   d("#geGround").onclick=()=>{snap();for(let y=NR-2;y<NR;y++)rows[y]=rows[y].map(()=>"#");draw()};
   d("#geClear").onclick=()=>L("ぜんぶ消します(「ひとつもどす」で、もどせます)。よろしいですか?",()=>{snap();rows=rows.map(r=>r.map(()=>"."));draw()},"消す");
   d("#geBack").onclick=()=>C.game();
-  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy})});return{rows:rws,theme,enemies:en}};
+  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});return{rows:rws,theme,enemies:en}};
   d("#geTest").onclick=()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,onExit(){},onClear(){}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
