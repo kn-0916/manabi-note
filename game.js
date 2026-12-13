@@ -280,7 +280,7 @@
       ".mg-pause{position:absolute;top:8px;right:calc(10px + env(safe-area-inset-right,0px));width:44px;height:44px;border-radius:50%;border:0;background:rgba(15,22,40,.55);color:#fff;display:grid;place-items:center;z-index:3}" +
       ".mg-ctl{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:12px calc(18px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px));background:#0f1628}" +
       ".mg-land .mg-ctl{position:absolute;left:0;right:0;bottom:0;background:transparent;pointer-events:none;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}" +
-      ".mg-land .mg-ctl button{pointer-events:auto}" +
+      ".mg-land .mg-ctl button,.mg-land .mg-ctl .mg-stick{pointer-events:auto}" +
       ".mg-dpad{display:flex;gap:clamp(6px,2vw,14px)}" +
       ".mg-act{display:flex;align-items:center;gap:clamp(6px,2vw,14px)}" +
       ".mg-b.skill{position:relative;overflow:hidden;width:clamp(50px,15vw,72px);height:clamp(50px,15vw,72px);background:rgba(124,77,214,.72);border-color:rgba(255,255,255,.8);font-weight:800;font-size:12px;color:#fff;--cd:0}" +
@@ -374,7 +374,7 @@
 
     var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false };
     var shake = 0;
-    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
+    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, trailA = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
@@ -402,7 +402,7 @@
       }
       p = { x: startPt.x + 12 - hitW / 2, y: startPt.y + 28 - hitH, w: hitW, h: hitH, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
       inp.hp = false; inp.sk = false;
-      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; slowT = 0; dashG = 0; dashDir = 0;
+      state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
     }
 
@@ -544,6 +544,9 @@
         else if (!holding || hitX || spd < RUNMAX * 0.6) dashG = Math.max(0, dashG - 1 / 20);
         dashDir = dir;
       }
+      var tgtA = Math.max(blinkT > 0 ? 1 : 0, (dashG - 0.25) / 0.75);
+      trailA += (tgtA - trailA) * (tgtA > trailA ? 0.035 : 0.1);
+      if (trailA < 0.01 && tgtA <= 0) trailA = 0;
       p.ground = false;
       p.y += p.vy; resolveY(p, true);
       if (p.vy < 0) p.ground = false;
@@ -690,7 +693,7 @@
           } else drawHero(ctx, p.x + dx, py, p.w, p.h, p.face, frames, p.ground, p.vx, heroCol);
           ctx.globalAlpha = ga;
         };
-        if ((dashG > 0.45 || blinkT > 0) && state === "play") { drawMe(-p.face * 21, 0.15); drawMe(-p.face * 14, 0.22); drawMe(-p.face * 7, 0.3); }
+        if (trailA > 0.02 && state === "play") { drawMe(-p.face * 21, 0.2 * trailA); drawMe(-p.face * 14, 0.3 * trailA); drawMe(-p.face * 7, 0.42 * trailA); }
         drawMe(0, null);
         if (slowT > 0 && state === "play") { ctx.save(); ctx.fillStyle = "rgba(140,100,255,.12)"; ctx.strokeStyle = "rgba(140,100,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, slowR, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
         if (rot) ctx.restore();
@@ -873,7 +876,7 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, slowT: slowT, hitW: hitW, hitH: hitH, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, slowT: slowT, hitW: hitW, hitH: hitH, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }

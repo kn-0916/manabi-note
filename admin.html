@@ -165,7 +165,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -425,11 +425,68 @@ function imgEdit(src){
 }
 function iedAttach(root){root.querySelectorAll&&root.querySelectorAll("input[type=file]").forEach(inp=>{if(inp.dataset.ied||inp.closest("#ied")||!/image/.test(inp.accept||""))return;inp.dataset.ied="1";const b=document.createElement("button");b.type="button";b.className="btn sm";b.textContent="画像を編集";b.title="書く・切り抜き・画像を重ねる・図形";inp.after(b);b.onclick=async()=>{let src=inp.files&&inp.files[0]||null;if(!src){const im=inp.parentElement&&inp.parentElement.querySelector("img");im&&im.getAttribute("src")&&im.style.display!=="none"&&(src=im.getAttribute("src"))}const f=await imgEdit(src);if(!f)return;const dt=new DataTransfer;dt.items.add(f);inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:!0}))}})}
 function iedInit(){iedAttach(document.body);new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>n.nodeType===1&&iedAttach(n)))).observe(document.body,{childList:!0,subtree:!0})}
+async function gmExchange(){
+  const[r,sr]=await Promise.all([c.from("game_items").select("*").order("sort"),c.from("app_settings").select("key,value").eq("key","game_luck_bonus")]);
+  const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())}};
+  if(r.error){q(gmChips("exchange")+'<h2>交換所・ラック</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_luck_exchange.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");back();return}
+  const items=r.data||[];let tiers=null,saved=!1;
+  try{tiers=JSON.parse((sr.data&&sr.data[0]&&sr.data[0].value)||"");saved=Array.isArray(tiers)&&tiers.length>0}catch{}
+  if(!saved)tiers=[{luck:0,min:0,max:0},{luck:50,min:2,max:4},{luck:100,min:5,max:8}];
+  const row=t=>`<tr><td><input class="in lbl" type="number" min="0" max="100" value="${+t.luck||0}" style="width:80px"></td><td><input class="in lbn" type="number" min="0" max="100" value="${+t.min||0}" style="width:80px"></td><td><input class="in lbx" type="number" min="0" max="100" value="${+t.max||0}" style="width:80px"></td><td><button class="btn sm bad" type="button" data-lbdel>削除</button></td></tr>`;
+  q(`${gmChips("exchange")}<h2>ラックのボーナス</h2>
+<p class="mut small">ガチャで同じキャラをひくたびに、そのキャラのラックが5ふえます(1体ぶんは100まで。20体をこえると、2体目として、またふえます)。ステージの2回目以降のクリアで、つかったキャラのラックが、下の「ラック」以上のとき、いちばん高い行の「最小〜最大」の中から、ランダムにコインがもらえます(例: ラック50で 2〜4)。初回クリアは、いつも5枚です。${saved?"":'<br><b>まだ保存していません(下は、例です)。保存するまで、ボーナスは、ありません。</b>'}</p>
+<div class="wrap"><table><thead><tr><th>ラック(以上)</th><th>最小</th><th>最大</th><th></th></tr></thead><tbody id="lbBody">${tiers.map(row).join("")}</tbody></table></div>
+<div class="row" style="gap:8px;margin-top:8px"><button class="btn" id="lbAdd" type="button">行を追加</button><button class="btn pri" id="lbSave" type="button">ボーナスを保存</button></div>
+<div class="row" style="margin-top:22px"><h2 class="grow" style="margin:0">交換所のアイテム</h2><button class="btn pri" id="gxNew">アイテムを追加</button></div>
+<p class="mut small">ダブり(同じキャラの2体目以降)を、「必要なダブり数」ぶん使って、交換できます。ダブりの多いキャラから使うので、そのキャラのラックは、へります。</p>
+<div style="display:grid;gap:10px;margin-top:10px">${items.length?items.map(x=>`<div class="card" style="padding:12px"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:center">${x.img?`<img src="${o(st(x.img))}" alt="" style="width:56px;height:56px;object-fit:contain;display:block">`:'<div class="mut small" style="width:56px;height:56px;display:grid;place-items:center;border:1px dashed #999;border-radius:8px">なし</div>'}<div class="grow"><b>${o(x.name)}</b> ${x.active?"":'<span class="tag warn">停止中</span>'}<div class="small mut">必要 ダブり${x.cost}体 ・ コイン +${x.coins} ・ 上限 ${x.max_per_user==null?"なし":x.max_per_user} ・ 並び ${x.sort}${x.descr?" ・ "+o(x.descr):""}</div></div><div style="white-space:nowrap"><button class="btn sm" data-gxe="${o(x.id)}">編集</button> <button class="btn sm bad" data-gxd="${o(x.id)}">削除</button></div></div></div>`).join(""):'<p class="mut">まだアイテムがありません</p>'}</div>`);
+  const body=d("#lbBody");
+  d("#lbAdd").onclick=()=>{body.insertAdjacentHTML("beforeend",row({luck:0,min:0,max:0}))};
+  d("#lbSave").onclick=async()=>{
+    const rows=[...body.querySelectorAll("tr")].map(tr=>({luck:Math.round(+tr.querySelector(".lbl").value),min:Math.round(+tr.querySelector(".lbn").value),max:Math.round(+tr.querySelector(".lbx").value)}));
+    if(!rows.length){v("行が、ありません");return}
+    for(const t of rows){if(!(t.luck>=0&&t.luck<=100)||!(t.min>=0)||!(t.max>=t.min)||t.max>100){v("ラックは0〜100、コインは「最小≦最大」(100まで)で入力してください");return}}
+    if(new Set(rows.map(t=>t.luck)).size!==rows.length){v("同じラックの行が、2つあります");return}
+    rows.sort((x,y)=>x.luck-y.luck);
+    try{await O("game_luck_bonus",JSON.stringify(rows));v("保存しました");gmExchange()}catch(e){v(M(e))}
+  };
+  d("#main").onclick=e=>{
+    const cvb=e.target.closest("[data-gmv]");if(cvb){GMV=cvb.dataset.gmv;C.game();return}
+    const dl=e.target.closest("[data-lbdel]");if(dl){dl.closest("tr").remove();return}
+    const eb=e.target.closest("[data-gxe]"),db=e.target.closest("[data-gxd]");
+    if(eb){const rw=items.find(z=>z.id===eb.dataset.gxe);rw&&gxEdit(rw,items);return}
+    if(db){const rw=items.find(z=>z.id===db.dataset.gxd);rw&&L("「"+rw.name+"」を削除します。みんなが持っている、このアイテムも、なくなります。よろしいですか?",async()=>{if(rw.img)try{await c.storage.from("pets").remove([rw.img])}catch{}await S(()=>c.from("game_items").delete().eq("id",rw.id).select("id"),"削除しました")&&gmExchange()})}
+  };
+  d("#gxNew").onclick=()=>gxEdit(null,items);
+}
+function gxEdit(t,list){
+  const ad=!t;
+  D(`<h3 style="margin-top:0">${ad?"アイテムを追加":"アイテムを編集"}</h3><div class="row" style="flex-direction:column;align-items:stretch">
+  <input class="in" id="gxn" placeholder="アイテム名(30字まで)" maxlength="30" value="${o(t?t.name:"")}">
+  <input class="in" id="gxd" placeholder="説明(200字まで・なくてもよい)" maxlength="200" value="${o(t?t.descr:"")}">
+  <div class="row" style="gap:8px"><label class="small grow">必要なダブり数(体)<input class="in" id="gxc" type="number" min="1" max="9999" value="${t?t.cost:5}"></label><label class="small grow">交換でもらえるコイン(0なら、なし)<input class="in" id="gxk" type="number" min="0" max="100000" value="${t?t.coins:0}"></label></div>
+  <div class="row" style="gap:8px"><label class="small grow">1人あたりの上限(空なら、なし)<input class="in" id="gxm" type="number" min="1" max="9999" value="${t&&t.max_per_user!=null?t.max_per_user:""}"></label><label class="small grow">並び順<input class="in" id="gxo" type="number" value="${t?t.sort:list.length+1}"></label></div>
+  <label class="row" style="gap:8px"><input type="checkbox" id="gxa" ${!t||t.active?"checked":""}>有効(交換所に出す)</label>
+  <div class="row"><img id="pv" alt="" style="width:64px;height:64px;object-fit:contain;${t&&t.img?"":"display:none"}" ${t&&t.img?`src="${o(st(t.img))}"`:""}><input type="file" id="pf" accept="image/*"></div></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>やめる</button><button class="btn pri" data-y>保存</button></div>`,n=>{
+    dzAttach(n,n.querySelector("#pf"));
+    n.querySelector("#pf").onchange=()=>{const e=n.querySelector("#pf").files[0];if(!e)return;const s=n.querySelector("#pv");s.style.display="";s.src=URL.createObjectURL(e)};
+    n.querySelector("[data-x]").onclick=_;
+    n.querySelector("[data-y]").onclick=async()=>{
+      const nm=d("#gxn").value.trim();if(!nm){v("アイテム名を入力してください");return}
+      const mx=d("#gxm").value.trim(),i={name:nm,descr:d("#gxd").value.trim().slice(0,200),cost:Math.min(9999,Math.max(1,Math.round(+d("#gxc").value||1))),coins:Math.min(100000,Math.max(0,Math.round(+d("#gxk").value||0))),max_per_user:mx===""?null:Math.min(9999,Math.max(1,Math.round(+mx||1))),sort:Math.round(+d("#gxo").value)||0,active:d("#gxa").checked},fl=d("#pf").files[0];
+      _();
+      if(fl){v("画像をアップロードしています");try{const u=await kt(fl),ext=u.type==="image/png"?"png":"webp",pth="gi-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext,up=await c.storage.from("pets").upload(pth,u,{contentType:u.type});if(up.error)throw up.error;if(t&&t.img)try{await c.storage.from("pets").remove([t.img])}catch{}i.img=pth}catch{v("画像をアップロードできませんでした");return}}
+      await S(()=>ad?c.from("game_items").insert(i).select("id"):c.from("game_items").update(i).eq("id",t.id).select("id"),"保存しました")&&gmExchange()
+    }
+  })
+}
 const GM_SOL=ch=>"#Bb?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
   if(GMV==="enemies"){await gmEnemies();return}
   if(GMV==="events"){await gmEvents();return}
+  if(GMV==="exchange"){await gmExchange();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
