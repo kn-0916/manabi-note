@@ -354,7 +354,7 @@
     var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow";
     var slowPct = abType === "slow" ? clamp(ab.pct || 50, 10, 90) / 100 : 1, slowR = clamp(ab.radius || 4, 1, 8) * TS, slowSec = clamp(ab.sec || 4, 1, 15), slowCd = clamp(ab.cd || 10, slowSec, 60);
     var dFill = clamp(ab.fill || 3, 1, 10) * 60, dMul = clamp(ab.mul || 180, 120, 300) / 100;
-    var hitW = clamp(Math.round(hero && hero.hitW || 24), 8, 48), hitH = clamp(Math.round(hero && hero.hitH || 28), 8, 48);
+    var hitW = clamp(Math.round(hero && hero.hitW || 24), 8, 48), hitH = clamp(Math.round(hero && hero.hitH || 28), 8, 48), hox = clamp(Math.round(hero && hero.hitX || 0), -32, 32), hoy = clamp(Math.round(hero && hero.hitY || 0), -32, 32);
     var aTiles = clamp(ab.tiles || 3, 1, 8), aCd = clamp(ab.cd || 4, 1, 30) * 60, hWave = abType === "hip_wave" ? clamp(ab.radius || 2, 1, 5) : 0;
     var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : "せっきん");
     var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -jVel, STOMP = -6.8, CUT = -3.2;
@@ -389,7 +389,7 @@
         else if (c === "e" || c === "f" || c === "h" || (c >= "1" && c <= "8")) {
           var plain = c === "e" || c === "f" || c === "h", edf = plain ? null : enemyDefs[c], esp = clamp(Math.round(edf && edf.speed || 5), 1, 9);
           var ew = clamp(Math.round(edf && edf.hw || 26), 8, 56), eh = clamp(Math.round(edf && edf.hh || 22), 8, 56), ex0 = x * TS + TS / 2 - ew / 2, ey0 = y * TS + TS - eh;
-          enemies.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c,
+          enemies.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c, hx: clamp(Math.round(edf && edf.hx || 0), -32, 32), hy: clamp(Math.round(edf && edf.hy || 0), -32, 32),
             kind: c === "f" ? "fly" : c === "h" ? "hop" : "", ox: ex0, by: ey0, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
           grid[y][x] = ".";
         }
@@ -674,7 +674,7 @@
         drawTile(ctx, ch, tx * TS, ty * TS + yo, TS, theme, { top: !solid(tile(tx, ty - 1)), t: frames, ph: tx, flag: !(ch === "G" && tile(tx, ty - 1) === "G"), cpOn: !!cpKeys[tx + "," + ty] });
       }
       // てき
-      enemies.forEach(function (e) { drawEnemy(ctx, e.x, e.y, e.w, e.h, frames + e.x, e.dead > 0, e.ch && enemyImgs[e.ch], e.vx > 0 ? 1 : -1, e.kind); });
+      enemies.forEach(function (e) { drawEnemy(ctx, e.x + e.w / 2 - (e.hx || 0) - 13, e.y + e.h - (e.hy || 0) - 22, 26, 22, frames + e.x, e.dead > 0, e.ch && enemyImgs[e.ch], e.vx > 0 ? 1 : -1, e.kind); });
       // 主人公
       if (state === "dead" || state === "clear" || state === "play" || state === "over") {
         var py = p.y;
@@ -688,9 +688,9 @@
           if (heroImg && heroOk && heroImg.naturalWidth) {
             var ih = 44, iw = Math.min(56, ih * heroImg.naturalWidth / heroImg.naturalHeight);
             var run2 = p.ground && Math.abs(p.vx) > 0.3 ? Math.sin(frames / 2.5) * 1.6 : 0;
-            ctx.save(); ctx.translate(p.x + dx + p.w / 2, py + p.h + 2 + (run2 > 0 ? -run2 : 0)); if (p.face < 0) ctx.scale(-1, 1);
+            ctx.save(); ctx.translate(p.x + dx + p.w / 2 - hox, py + p.h + 2 - hoy + (run2 > 0 ? -run2 : 0)); if (p.face < 0) ctx.scale(-1, 1);
             ctx.drawImage(heroImg, -iw / 2, -ih, iw, ih); ctx.restore();
-          } else drawHero(ctx, p.x + dx, py, p.w, p.h, p.face, frames, p.ground, p.vx, heroCol);
+          } else drawHero(ctx, p.x + dx + p.w / 2 - hox - 12, py + p.h - hoy - 28, 24, 28, p.face, frames, p.ground, p.vx, heroCol);
           ctx.globalAlpha = ga;
         };
         if (trailA > 0.02 && state === "play") { drawMe(-p.face * 21, 0.2 * trailA); drawMe(-p.face * 14, 0.3 * trailA); drawMe(-p.face * 7, 0.42 * trailA); }
@@ -876,7 +876,7 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, slowT: slowT, hitW: hitW, hitH: hitH, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }
