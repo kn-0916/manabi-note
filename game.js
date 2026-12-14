@@ -26,9 +26,10 @@
     { c: "h", n: "はねるてき" },
     { c: "S", n: "スタート" },
     { c: "F", n: "中間ポイントの旗" },
+    { c: "P", n: "ワープ土管" },
     { c: "G", n: "ゴール" }
   ];
-  var VALID = ".#Bb?oxx^eSGFfh12345678";
+  var VALID = ".#Bb?oxx^eSGFfhP12345678";
 
   var THEMES = {
     day:   { n: "昼",       sky: ["#8fd3ff", "#e6f6ff"], hill: "#9fe3a1", hill2: "#7ccf88", cloud: "#ffffff", hud: "#16324f" },
@@ -49,7 +50,8 @@
     { t: "dash", n: "ダッシュ(減速しないと、速度ゲージがたまる)" },
     { t: "approach", n: "接近(ボタンで前へ素早く進む)" },
     { t: "hip_wave", n: "ヒップドロップの衝撃波(横のてきもたおす)" },
-    { t: "grenade", n: "手りゅう弾(ボタンで前に転がす)" }
+    { t: "grenade", n: "手りゅう弾(ボタンで前に転がす)" },
+    { t: "sleep", n: "睡眠(ボタンで、まわりのてきをねむらせる)" }
   ];
   function abilityText(ab) {
     if (!ab || !ab.type) return "なし";
@@ -61,12 +63,13 @@
     if (ab.type === "slow") return "ボタンで" + (ab.sec || 4) + "秒間、まわり" + (ab.radius || 4) + "マスのてきの速さが、" + (ab.pct || 50) + "%になる。つぎに使えるまで" + (ab.cd || 10) + "秒";
     if (ab.type === "dash") return "走って、速さが出ると、速度ゲージがたまりはじめる(減速しなければ、たまり続ける)。満タンで、速さが" + (ab.mul || 180) + "%。満タンまで" + (ab.fill || 3) + "秒";
     if (ab.type === "approach") return "ボタンで、進む向きに" + (ab.tiles || 3) + "マス、素早く進む(空中でも使える)。つぎに使えるまで" + (ab.cd || 4) + "秒";
+    if (ab.type === "sleep") return "ボタンで、まわり" + (ab.radius || 4) + "マスのてきを、" + (ab.sec || 4) + "秒間、ねむらせる(ねむったてきは、うごかず、さわっても安全)。つぎに使えるまで" + (ab.cd || 10) + "秒";
     if (ab.type === "grenade") return "ボタンで、前に手りゅう弾を転がす(約" + (ab.dist || 5) + "マス進む)。" + (ab.fuse || 2) + "秒後に爆発して、まわり" + (ab.radius || 2) + "マスのてきをたおす。つぎに使えるまで" + (ab.cd || 6) + "秒";
     if (ab.type === "hip_wave") return "ヒップドロップで、横" + (ab.radius || 2) + "マスのてきも、たおせる";
     return "なし";
   }
 
-  function solid(ch) { return ch === "#" || ch === "B" || ch === "b" || ch === "?" || ch === "x"; }
+  function solid(ch) { return ch === "#" || ch === "B" || ch === "b" || ch === "?" || ch === "x" || ch === "P"; }
   function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
 
   // ステージの形がただしいか調べる
@@ -91,6 +94,14 @@
     if (bad) errs.push("使えない文字が入っています");
     if (s !== 1) errs.push("スタートは、ちょうど1つ置いてください");
     if (g < 1) errs.push("ゴールを1つ以上置いてください");
+    if (st.warps && typeof st.warps === "object") {
+      Object.keys(st.warps).forEach(function (k) {
+        var m = /^(\d+),(\d+)$/.exec(k), wp = st.warps[k];
+        if (!m || !st.rows[+m[2]] || String(st.rows[+m[2]])[+m[1]] !== "P") { errs.push("ワープの設定が、土管のないマスについています"); return; }
+        if (!wp || typeof wp.to !== "string" || !/^\d+,\d+$/.test(wp.to)) { errs.push("ワープ先が正しくありません"); return; }
+        if (!wp.stage) { var d2 = wp.to.split(","); if (!st.rows[+d2[1]] || String(st.rows[+d2[1]])[+d2[0]] !== "P") errs.push("ワープ先の土管が見つかりません"); }
+      });
+    }
     return { ok: errs.length === 0, errors: errs };
   }
 
@@ -237,6 +248,11 @@
       if (o.flag !== false) {
         ctx.fillStyle = "#e5484d"; ctx.beginPath(); ctx.moveTo(18, 3); ctx.lineTo(31, 9); ctx.lineTo(18, 15); ctx.closePath(); ctx.fill();
       }
+    } else if (ch === "P") {
+      var pg = ctx.createLinearGradient(0, 0, TS, 0); pg.addColorStop(0, "#1f9d4a"); pg.addColorStop(0.5, "#5ee08a"); pg.addColorStop(1, "#17803a");
+      ctx.fillStyle = pg; ctx.fillRect(3, 9, TS - 6, TS - 9); ctx.fillRect(0, 0, TS, 11);
+      ctx.strokeStyle = "#0f5f2a"; ctx.lineWidth = 2; ctx.strokeRect(1, 1, TS - 2, 9); ctx.strokeRect(4, 10, TS - 8, TS - 11);
+      if (o.warpTo) { ctx.fillStyle = "#fff"; ctx.font = "800 9px sans-serif"; ctx.textAlign = "center"; ctx.fillText(o.warpTo, TS / 2, 9); }
     } else if (ch === "F") {
       ctx.fillStyle = "#c7ccd6"; ctx.fillRect(14, 0, 4, TS);
       ctx.fillStyle = "#8b93a5"; ctx.fillRect(10, TS - 4, 12, 4);
@@ -338,6 +354,10 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
+    var warps = stage.warps && typeof stage.warps === "object" ? stage.warps : {}, warp = null, warpCool = 0;
+    var THs = stage.tileHit && typeof stage.tileHit === "object" ? stage.tileHit : {};
+    function nzIns(q) { q = q || {}; return { l: clamp(Math.round(q.l || 0), 0, 14), r: clamp(Math.round(q.r || 0), 0, 14), t: clamp(Math.round(q.t || 0), 0, 14), b: clamp(Math.round(q.b || 0), 0, 14) }; }
+    var TH = { block: nzIns(THs.block), goal: nzIns(THs.goal) }, hasBI = !!(TH.block.l || TH.block.r || TH.block.t || TH.block.b);
     var enemyDefs = stage.enemies && typeof stage.enemies === "object" ? stage.enemies : {}, enemyImgs = {};
     Object.keys(enemyDefs).forEach(function (dg) {
       var df = enemyDefs[dg];
@@ -348,18 +368,19 @@
         enemyImgs[dg] = im;
       }
     });
-    var maxLives = clamp(Math.round(opts.lives || 3), 1, 9);
+    var maxLives = clamp(Math.round(opts.lives || 3), 1, 9), startPipe = opts.startPipe || null;
     var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, JUMP_MAX);
     var sMul = 0.7 + 0.06 * spdLv, jVel = jumpVel(jmpLv), jMul = jVel / 9.6;
     var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
     var gSec = clamp(ab.sec || (abType === "invincible" ? 3 : 5), 1, 15), gCd = clamp(ab.cd || 12, gSec, 60), hEvery = clamp(Math.round(ab.every || 10), 1, 100), mRad = clamp(ab.radius || 2.5, 1, 5) * TS;
-    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow" || abType === "grenade";
+    var isGh = abType === "ghost" || abType === "invincible", isBtn = isGh || abType === "approach" || abType === "slow" || abType === "grenade" || abType === "sleep";
+    var slpR = clamp(ab.radius || 4, 1, 8) * TS, slpSec = clamp(ab.sec || 4, 1, 15), slpCd = clamp(ab.cd || 10, slpSec, 60);
     var gDist = clamp(ab.dist || 5, 2, 12) * TS, gFuse = Math.round(clamp(ab.fuse || 2, 0.5, 5) * 60), gRad = clamp(ab.radius || 2, 1, 5) * TS, gCdv = Math.round(clamp(ab.cd || 6, 1, 60) * 60);
     var slowPct = abType === "slow" ? clamp(ab.pct || 50, 10, 90) / 100 : 1, slowR = clamp(ab.radius || 4, 1, 8) * TS, slowSec = clamp(ab.sec || 4, 1, 15), slowCd = clamp(ab.cd || 10, slowSec, 60);
     var dFill = clamp(ab.fill || 3, 1, 10) * 60, dMul = clamp(ab.mul || 180, 120, 300) / 100;
     var hitW = clamp(Math.round(hero && hero.hitW || 24), 8, 48), hitH = clamp(Math.round(hero && hero.hitH || 28), 8, 48), hox = clamp(Math.round(hero && hero.hitX || 0), -32, 32), hoy = clamp(Math.round(hero && hero.hitY || 0), -32, 32);
     var aTiles = clamp(ab.tiles || 3, 1, 8), aCd = clamp(ab.cd || 4, 1, 30) * 60, hWave = abType === "hip_wave" ? clamp(ab.radius || 2, 1, 5) : 0;
-    var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : abType === "grenade" ? gCdv : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : abType === "grenade" ? "手りゅう弾" : "せっきん");
+    var skillCd = isGh ? gCd * 60 : abType === "slow" ? slowCd * 60 : abType === "grenade" ? gCdv : abType === "sleep" ? slpCd * 60 : aCd, skLabel = hero && hero.skillLabel || (abType === "ghost" ? "とうめい" : abType === "invincible" ? "むてき" : abType === "slow" ? "ちえん" : abType === "grenade" ? "手りゅう弾" : abType === "sleep" ? "ねむり" : "せっきん");
     var GRAV = 0.55, MAXFALL = 11, RUNMAX = 2.7 * sMul, ACC = sMul, JUMP = -jVel, STOMP = -6.8, CUT = -3.2;
 
     var root = document.createElement("div");
@@ -375,9 +396,9 @@
     parent.appendChild(root);
     var stageEl = root.querySelector(".mg-stage"), cv = root.querySelector(".mg-cv"), ctx = cv.getContext("2d");
 
-    var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false };
+    var inp = { left: false, right: false, jump: false, jp: false, skill: false, sk: false, hip: false, hp: false, dn: false };
     var shake = 0;
-    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, stompG = 0, grenades = [], trailA = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
+    var ghostT = 0, abCd = 0, blinkT = 0, blinkV = 0, stompG = 0, sleepRing = 0, grenades = [], trailA = 0, slowT = 0, dashG = 0, dashDir = 0, cp = null, cpKeys = {}, safeL = 0, probeEl = root.querySelector(".mg-probe"), skillBtn = root.querySelector(".mg-b.skill"), skillTxt = skillBtn && skillBtn.querySelector(".sk-t");
     var S = {};            // 外から見える状態
     var grid, enemies, fx, cam, p, frames, coins, totalCoins, lives, deaths, state, deadT, clearT, result, startPt, paused = false;
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
@@ -407,6 +428,11 @@
       inp.hp = false; inp.sk = false;
       state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; stompG = 0; grenades = []; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
+      warp = null;
+      if (startPipe && !cp) {
+        var sp0 = parseKey(startPipe); startPipe = null;
+        if (sp0 && tile(sp0.x, sp0.y) === "P") { warp = { ph: "out", t: 0, tx: sp0.x, ty: sp0.y }; p.x = sp0.x * TS + TS / 2 - p.w / 2; p.y = sp0.y * TS - p.h + TS; snapCam(); }
+      }
     }
 
     function tile(tx, ty) {
@@ -415,12 +441,18 @@
       return grid[ty][tx];
     }
 
+    function ins(ch) { return hasBI && (ch === "B" || ch === "b" || ch === "?" || ch === "x") ? TH.block : null; }
+    function solidRect(tx, ty, ch) { var q = ins(ch); return q ? { x0: tx * TS + q.l, x1: (tx + 1) * TS - q.r, y0: ty * TS + q.t, y1: (ty + 1) * TS - q.b } : { x0: tx * TS, x1: (tx + 1) * TS, y0: ty * TS, y1: (ty + 1) * TS }; }
+    function solidPt(x, y) { var tx = Math.floor(x / TS), ty = Math.floor(y / TS), ch = tile(tx, ty); if (!solid(ch)) return false; var q = ins(ch); if (!q) return true; return x >= tx * TS + q.l && x < (tx + 1) * TS - q.r && y >= ty * TS + q.t && y < (ty + 1) * TS - q.b; }
     function resolveX(b) {
       var l = Math.floor(b.x / TS), r = Math.floor((b.x + b.w - 1) / TS), t = Math.floor(b.y / TS), bt = Math.floor((b.y + b.h - 1) / TS), hit = false, guard = 0;
       for (var ty = t; ty <= bt; ty++) for (var tx = l; tx <= r; tx++) {
         if (++guard > 40) return hit;
-        if (solid(tile(tx, ty))) {
-          if (b.vx > 0) b.x = tx * TS - b.w; else if (b.vx < 0) b.x = (tx + 1) * TS;
+        var chx = tile(tx, ty);
+        if (solid(chx)) {
+          var qx = solidRect(tx, ty, chx);
+          if (!(b.x < qx.x1 && b.x + b.w > qx.x0 && b.y < qx.y1 && b.y + b.h > qx.y0)) continue;
+          if (b.vx > 0) b.x = qx.x0 - b.w; else if (b.vx < 0) b.x = qx.x1;
           hit = true; l = Math.floor(b.x / TS); r = Math.floor((b.x + b.w - 1) / TS);
         }
       }
@@ -429,9 +461,12 @@
     function resolveY(b, isPlayer) {
       var l = Math.floor(b.x / TS), r = Math.floor((b.x + b.w - 1) / TS), t = Math.floor(b.y / TS), bt = Math.floor((b.y + b.h - 1) / TS), heads = [];
       for (var ty = t; ty <= bt; ty++) for (var tx = l; tx <= r; tx++) {
-        if (solid(tile(tx, ty))) {
-          if (b.vy > 0) { b.y = ty * TS - b.h; b.vy = 0; b.ground = true; if (isPlayer) b.jumping = false; }
-          else if (b.vy < 0) { b.y = (ty + 1) * TS; b.vy = 0; heads.push([tx, ty]); }
+        var chy = tile(tx, ty);
+        if (solid(chy)) {
+          var qy = solidRect(tx, ty, chy);
+          if (!(b.x < qy.x1 && b.x + b.w > qy.x0 && b.y < qy.y1 && b.y + b.h > qy.y0)) continue;
+          if (b.vy > 0) { b.y = qy.y0 - b.h; b.vy = 0; b.ground = true; if (isPlayer) b.jumping = false; }
+          else if (b.vy < 0) { b.y = qy.y1; b.vy = 0; heads.push([tx, ty]); }
         }
       }
       if (isPlayer && heads.length) {
@@ -456,6 +491,11 @@
       if (isGh) { ghostT = Math.round(gSec * 60); abCd = Math.round(gCd * 60); }
       else if (abType === "approach") { if (p.hip || blinkT > 0) return; blinkT = 8; blinkV = p.face * aTiles * TS / 8; abCd = aCd; p.vy = 0; }
       else if (abType === "slow") { slowT = Math.round(slowSec * 60); abCd = Math.round(slowCd * 60); }
+      else if (abType === "sleep") {
+        var cx0 = p.x + p.w / 2, cy0 = p.y + p.h / 2;
+        enemies.forEach(function (e) { if (e.dead) return; var dx = e.x + e.w / 2 - cx0, dy = e.y + e.h / 2 - cy0; if (dx * dx + dy * dy <= slpR * slpR) { e.sleep = Math.round(slpSec * 60); fx.push({ k: "zzz", x: e.x + e.w / 2, y: e.y, t: 0 }); } });
+        abCd = Math.round(slpCd * 60); sleepRing = 24;
+      }
       else if (abType === "grenade") { grenades.push({ x: p.x + p.w / 2 + p.face * 8 - 5, y: p.y + p.h - 12, w: 10, h: 10, vx: p.face * ((-8 + Math.sqrt(64 + 4 * gDist / 0.24)) / (2 / 0.24)), vy: -2.2, ground: false, gt: 0, t: 0 }); abCd = gCdv; }
       fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2 - 8, t: 0 });
     }
@@ -479,9 +519,9 @@
     }
 
     function wallDir() {
-      var t1 = Math.floor((p.y + 4) / TS), t2 = Math.floor((p.y + p.h - 4) / TS), lx = Math.floor((p.x - 1) / TS), rx = Math.floor((p.x + p.w) / TS);
-      if (solid(tile(lx, t1)) || solid(tile(lx, t2))) return -1;
-      if (solid(tile(rx, t1)) || solid(tile(rx, t2))) return 1;
+      var y1 = p.y + 4, y2 = p.y + p.h - 4, lx = p.x - 1, rx = p.x + p.w;
+      if (solidPt(lx, y1) || solidPt(lx, y2)) return -1;
+      if (solidPt(rx, y1) || solidPt(rx, y2)) return 1;
       return 0;
     }
     function hipImpact(grounded) {
@@ -506,6 +546,7 @@
       if (abCd > 0) abCd--;
       if (slowT > 0) slowT--;
       if (inp.sk) { inp.sk = false; useAbility(); }
+      if (p.ground && (inp.hp || inp.dn)) { inp.hp = false; tryWarp(); if (warp) return; }
       if (inp.hp) { inp.hp = false; if (!p.ground && !p.hip && blinkT <= 0 && state === "play") { p.hip = 1; p.hipT = 10; p.vx = 0; p.vy = 0; p.jumping = false; } }
       if (p.hip === 1) { p.hipT--; if (p.hipT <= 0) { p.hip = 2; p.vy = 14; } }
       var L = inp.left, R = inp.right;
@@ -579,7 +620,7 @@
           var sp = { x: tx * TS + 5, y: ty * TS + 16, w: TS - 10, h: TS - 16 };
           if (ghostT <= 0 && overlap({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 3 }, sp)) { die(); return; }
         }
-        else if (c === "G") { clear(); return; }
+        else if (c === "G") { var gi = TH.goal; if (overlap(p, { x: tx * TS + gi.l, y: ty * TS + gi.t, w: TS - gi.l - gi.r, h: TS - gi.t - gi.b })) { clear(); return; } }
       }
     }
 
@@ -588,6 +629,7 @@
         var e = enemies[i];
         if (e.dead) { e.dead--; if (e.dead <= 0) enemies.splice(i, 1); continue; }
         var em = 1;
+        if (e.sleep > 0) { e.sleep--; em = 0; }
         if (slowT > 0) { var sdx = e.x + e.w / 2 - (p.x + p.w / 2), sdy = e.y + e.h / 2 - (p.y + p.h / 2); if (sdx * sdx + sdy * sdy <= slowR * slowR) em = slowPct; }
         if (e.kind === "fly") {
           var nx = e.x + e.vx * em, lead = e.vx > 0 ? nx + e.w : nx;
@@ -599,7 +641,7 @@
           for (fy = fr; fy >= 0; fy--) if (solid(tile(fcx, fy))) { lo = (fy + 1) * TS; break; }
           e.y = clamp(e.by + Math.sin(frames * em / 18 + e.ph) * 12, lo, Math.max(lo, hi - e.h)); e.vy = 0;
         } else {
-          if (e.kind === "hop" && e.ground && --e.jt <= 0) { e.vy = -7.4; e.jt = 55 + (frames * 7) % 30; e.ground = false; }
+          if (e.kind === "hop" && e.ground && !e.sleep && --e.jt <= 0) { e.vy = -7.4; e.jt = 55 + (frames * 7) % 30; e.ground = false; }
           e.vy = Math.min(e.vy + GRAV, MAXFALL);
           e.x += e.kind === "still" ? 0 : e.vx * em;
           if (resolveX(e)) e.vx = -e.vx;
@@ -620,7 +662,7 @@
             e.dead = 22; stomped = hip0 === 2 ? 2 : 1;
             if (hip0 === 2 && !hipDone) { hipDone = true; hipImpact(false); }
             fx.push({ k: "pop", x: e.x + e.w / 2, y: e.y, t: 0 });
-          } else hurt = true;
+          } else if (!(e.sleep > 0)) hurt = true;
         });
         if (stomped) { p.vy = stomped === 2 ? -5.5 : inp.jump ? -9 : STOMP; p.jumping = true; stompG = 10; }
         else if (hurt && stompG <= 0) die();
@@ -628,6 +670,41 @@
       if (stompG > 0 && !stomped) stompG--;
     }
 
+    function parseKey(k) { var m = /^(\d+),(\d+)$/.exec(String(k || "")); return m ? { x: +m[1], y: +m[2] } : null; }
+    function tryWarp() {
+      if (warpCool > 0) return;
+      if (warp || warpCool > 0 || state !== "play" || !p.ground) return;
+      var tx = Math.floor((p.x + p.w / 2) / TS), ty = Math.floor((p.y + p.h + 1) / TS);
+      if (tile(tx, ty) !== "P" || !warps[tx + "," + ty]) return;
+      var cx = p.x + p.w / 2; if (cx < tx * TS + 2 || cx > (tx + 1) * TS - 2) return;
+      warp = { ph: "in", t: 0, tx: tx, ty: ty, w: warps[tx + "," + ty] };
+      p.vx = 0; p.vy = 0; p.x = tx * TS + TS / 2 - p.w / 2; p.hip = 0;
+    }
+    function snapCam() {
+      cam.x = clamp(p.x + p.w / 2 - viewW * 0.4, 0, Math.max(0, W * TS - viewW));
+      var baseY = Math.min(0, ROWS * TS - viewH); cam.y = Math.min(baseY, p.y - 60);
+    }
+    function stepWarp() {
+      warp.t++;
+      var SPD = TS / 18;
+      if (warp.ph === "in") {
+        p.y += SPD;
+        if (warp.t >= 18) {
+          var w = warp.w, d = parseKey(w.to);
+          if (w.stage) {
+            var ok = typeof opts.onWarp === "function" ? opts.onWarp({ stage: w.stage, to: w.to, lives: lives }) : false;
+            if (ok === true) { warp.ph = "wait"; paused = true; return; }
+            warp.ph = "out"; warp.t = 0;
+          } else if (d && tile(d.x, d.y) === "P") {
+            warp.ph = "out"; warp.t = 0; warp.tx = d.x; warp.ty = d.y;
+            p.x = d.x * TS + TS / 2 - p.w / 2; p.y = d.y * TS - p.h + TS; snapCam();
+          } else { warp.ph = "out"; warp.t = 0; }
+        }
+      } else if (warp.ph === "out") {
+        p.y -= SPD;
+        if (warp.t >= 18) { p.y = warp.ty * TS - p.h; warp = null; warpCool = 45; }
+      }
+    }
     function stepGrenades() {
       for (var i = grenades.length - 1; i >= 0; i--) {
         var g = grenades[i];
@@ -653,9 +730,13 @@
     function step() {
       if (paused || destroyed) return;
       if (state === "play") {
-        frames++;
-        stepPlayer();
-        if (state === "play") { stepEnemies(); stepGrenades(); }
+        if (warp) { stepWarp(); }
+        else {
+          if (warpCool > 0) warpCool--;
+          frames++;
+          stepPlayer();
+          if (state === "play") { stepEnemies(); stepGrenades(); }
+        }
       } else if (state === "dead") {
         p.vy = Math.min(p.vy + GRAV, MAXFALL); p.y += p.vy;
         if (--deadT <= 0) { if (lives <= 0) { state = "over"; showOver(); } else build(); }
@@ -709,7 +790,15 @@
       }
       // てき
       grenades.forEach(function (g) { var gx = g.x + g.w / 2, gy = g.y + g.h / 2, fl = g.t > gFuse - 40 && Math.floor(g.t / 4) % 2 === 0; ctx.fillStyle = fl ? "#e5484d" : "#3b5a3a"; ctx.beginPath(); ctx.arc(gx, gy, 6, 0, 7); ctx.fill(); ctx.strokeStyle = "#1c2e1c"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = "#c9c9c9"; ctx.fillRect(gx - 2, gy - 9, 4, 4); });
+      enemies.forEach(function (e) { if (e.sleep > 0 && !e.dead) { ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.font = "800 " + (11 + (frames >> 4) % 3 * 2) + "px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillText("Zzz", e.x + e.w / 2 + 8, e.y - 6 - ((frames >> 3) % 4) * 2); } });
       enemies.forEach(function (e) { drawEnemy(ctx, e.x + e.w / 2 - (e.hx || 0) - 13, e.y + e.h - (e.hy || 0) - 22, 26, 22, frames + e.x, e.dead > 0, e.ch && enemyImgs[e.ch], e.vx > 0 ? 1 : -1, e.kind); });
+      // ワープ土管のしるし
+      Object.keys(warps).forEach(function (k) {
+        var q = parseKey(k); if (!q || tile(q.x, q.y) !== "P" || state !== "play" || warp) return;
+        if (Math.abs(q.x * TS + TS / 2 - (p.x + p.w / 2)) > TS * 2.2 || Math.abs(q.y * TS - p.y) > TS * 3) return;
+        var by = Math.sin(frames / 8) * 3; ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.strokeStyle = "rgba(0,80,30,.9)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(q.x * TS + TS / 2 - 7, q.y * TS - 18 + by); ctx.lineTo(q.x * TS + TS / 2 + 7, q.y * TS - 18 + by); ctx.lineTo(q.x * TS + TS / 2, q.y * TS - 7 + by); ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
       // 主人公
       if (state === "dead" || state === "clear" || state === "play" || state === "over") {
         var py = p.y;
@@ -730,6 +819,8 @@
         };
         if (trailA > 0.02 && state === "play") { drawMe(-p.face * 21, 0.2 * trailA); drawMe(-p.face * 14, 0.3 * trailA); drawMe(-p.face * 7, 0.42 * trailA); }
         drawMe(0, null);
+        if (warp) drawTile(ctx, "P", warp.tx * TS, warp.ty * TS, TS, theme, {});
+        if (sleepRing > 0 && state === "play") { sleepRing--; ctx.save(); ctx.strokeStyle = "rgba(150,170,255," + (sleepRing / 24) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, slpR * (1 - sleepRing / 24), 0, 7); ctx.stroke(); ctx.restore(); }
         if (slowT > 0 && state === "play") { ctx.save(); ctx.fillStyle = "rgba(140,100,255,.12)"; ctx.strokeStyle = "rgba(140,100,255,.55)"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(p.x + p.w / 2, p.y + p.h / 2, slowR, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
         if (rot) ctx.restore();
         ctx.globalAlpha = 1;
@@ -739,6 +830,7 @@
         if (f.k === "coin") { ctx.fillStyle = "rgba(245,184,0," + (1 - f.t / 30) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y + (f.d ? 1 : -1) * f.t * 1.4, 7, 0, 7); ctx.fill(); }
         else if (f.k === "cp") { ctx.fillStyle = "rgba(47,179,109," + (1 - f.t / 30) + ")"; ctx.font = "800 13px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("中間ポイント", f.x, f.y - 6 - f.t * 0.8); }
         else if (f.k === "heal") { ctx.fillStyle = "rgba(46,204,113," + (1 - f.t / 30) + ")"; ctx.font = "800 14px system-ui,-apple-system,sans-serif"; ctx.textAlign = "center"; ctx.fillText("HP +1", f.x, f.y - 8 - f.t * 1.2); }
+        else if (f.k === "zzz") { ctx.fillStyle = "rgba(190,200,255," + (1 - f.t / 30) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y - f.t * 0.6, 10 - f.t * 0.2, 0, 7); ctx.fill(); }
         else if (f.k === "boom") { var br = f.r * Math.min(1, (f.t + 3) / 9), ba = 1 - f.t / 30; ctx.fillStyle = "rgba(255,170,40," + (0.5 * ba) + ")"; ctx.beginPath(); ctx.arc(f.x, f.y, br, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(255,90,20," + ba + ")"; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = "rgba(255,240,180," + ba + ")"; ctx.beginPath(); ctx.arc(f.x, f.y, br * 0.45, 0, 7); ctx.fill(); }
         else if (f.k === "quake") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x - 6 - f.t * 2, f.y); ctx.lineTo(f.x - 20 - f.t * 3.5, f.y); ctx.moveTo(f.x + 6 + f.t * 2, f.y); ctx.lineTo(f.x + 20 + f.t * 3.5, f.y); ctx.stroke(); }
         else if (f.k === "pop") { ctx.strokeStyle = "rgba(255,255,255," + (1 - f.t / 30) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y + 8, 4 + f.t * 0.7, 0, 7); ctx.stroke(); }
@@ -841,7 +933,7 @@
 
     /* ---------- 入力 ---------- */
     var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", ArrowDown: "hip", s: "hip", S: "hip", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump", x: "skill", X: "skill", e: "skill", E: "skill", Shift: "skill" };
-    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else if (k === "skill") { if (down && !inp.skill) inp.sk = true; inp.skill = down; } else if (k === "hip") { if (down && !inp.hip) inp.hp = true; inp.hip = down; } else inp[k] = down; }
+    function setKey(k, down) { if (k === "jump") { if (down && !inp.jump) inp.jp = true; inp.jump = down; } else if (k === "skill") { if (down && !inp.skill) inp.sk = true; inp.skill = down; } else if (k === "hip") { if (down && !inp.hip) inp.hp = true; inp.hip = down; inp.dn = down; } else inp[k] = down; }
     function onKey(e, down) {
       var k = keymap[e.key];
       if (k) { e.preventDefault(); setKey(k, down); }
@@ -863,9 +955,9 @@
       var r = stick.getBoundingClientRect(), R = r.width / 2, dx = (e.clientX - (r.left + R)) / R, dy = (e.clientY - (r.top + R)) / R, m = Math.sqrt(dx * dx + dy * dy);
       if (m > 1) { dx /= m; dy /= m; }
       knob.style.transform = "translate(" + (dx * R * 0.55) + "px," + (dy * R * 0.55) + "px)";
-      inp.left = dx < -0.3; inp.right = dx > 0.3;
+      inp.left = dx < -0.3; inp.right = dx > 0.3; inp.dn = dy > 0.6;
     }
-    function stickEnd() { stickId = null; knob.style.transform = ""; inp.left = false; inp.right = false; }
+    function stickEnd() { stickId = null; knob.style.transform = ""; inp.left = false; inp.right = false; inp.dn = false; }
     stick.addEventListener("pointerdown", function (e) { e.preventDefault(); stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch (x) { } stickMove(e); });
     stick.addEventListener("pointermove", function (e) { if (e.pointerId === stickId) stickMove(e); });
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (nm) { stick.addEventListener(nm, function (e) { if (e.pointerId === stickId) stickEnd(); }); });
@@ -891,7 +983,7 @@
       draw();
     }
 
-    lives = maxLives; deaths = 0;
+    lives = opts.livesLeft ? clamp(Math.round(opts.livesLeft), 1, maxLives) : maxLives; deaths = 0;
     layout(); build();
     draw();
     if (!opts.manual) raf = requestAnimationFrame(loop);
@@ -910,7 +1002,7 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, trailA: trailA, grenades: grenades, stompG: stompG, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, warp: warp, trailA: trailA, grenades: grenades, stompG: stompG, sleepRing: sleepRing, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }
