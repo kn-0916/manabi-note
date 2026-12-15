@@ -589,6 +589,7 @@ function frEdit(t,list){
 const GT_LIST=[["ground","#","じめん"],["block","B","ブロック"],["coinblock","b","コイン入りブロック"],["qblock","?","はてなブロック"],["usedblock","x","つかいおわったブロック"],["pipe","P","ワープ土管"],["coin","o","コイン"],["spike","^","トゲ"],["goal","G","ゴール"],["flag","F","中間ポイントの旗"]];
 const GT_DEF={spike:{l:5,r:5,t:16,b:0}};
 async function gmTiles(){
+  const GG=window.ManabiGame;if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
   const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();
   const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())}};
   if(r.error){q(gmChips("tiles")+'<h2>当たり判定</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_tile_hit.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");back();return}
@@ -662,7 +663,7 @@ async function gmEdit(row,all){
   const okImg=im=>im&&im.complete&&im.naturalWidth?im:null;
   const eMap=()=>{const m={};Object.keys(edefs).forEach(dg=>{m[dg]={imgEl:okImg(loadImg(edefs[dg].img))}});return m};
   let warned=!1;
-  const usedDigits=()=>{const s=new Set;rows.forEach(r=>r.forEach(cc=>{cc>="1"&&cc<="8"&&s.add(cc)}));return s};
+  const usedDigits=()=>{sv();const s=new Set;AR.forEach(ar=>ar.rows.forEach(r=>r.forEach(cc=>{cc>="1"&&cc<="8"&&s.add(cc)})));return s};
   const digitFor=id=>{const ex=Object.keys(edefs).find(k=>edefs[k].id===id&&usedDigits().has(k));if(ex)return ex;const lb=lib.find(z=>z.id===id);if(!lb)return null;const us=usedDigits(),dg0=Object.keys(edefs).find(k=>edefs[k].id===id);if(dg0)return dg0;for(let n=1;n<=8;n++){if(!us.has(String(n))){edefs[String(n)]={id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y,kind:lb.kind};return String(n)}}warned||(warned=!0,v("1つのステージで使えるてきは、8種類までです"));return null};
   const heroOpts='<option value="">ふつうの青いキャラ</option>'+chs.map(z=>`<option value="${o(z.id)}">${o(z.name)}${z.starter?"(スターター)":""}</option>`).join("");
   let heroId="";try{heroId=localStorage.getItem("admin.gmHero")||""}catch{}
@@ -670,11 +671,17 @@ async function gmEdit(row,all){
   const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{},hitW:z.hit_w,hitH:z.hit_h,hitX:z.hit_x,hitY:z.hit_y}:null};
   const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
-  let warps=JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}));
+  const AR=[{rows,theme,warps:JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}))}];
+  (row&&row.data&&Array.isArray(row.data.areas)?row.data.areas:[]).forEach(z=>AR.push({rows:z.rows.map(s=>s.split("")),theme:z.theme||"day",warps:JSON.parse(JSON.stringify(z.warps||{}))}));
+  let ai=0,warps=AR[0].warps;
+  const sv=()=>{AR[ai].rows=rows;AR[ai].theme=theme;AR[ai].warps=warps};
+  const parseTo=(t,own)=>{const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(t||"");return m?{a:m[1]==null?own:+m[1],x:+m[2],y:+m[3]}:{a:own,x:-1,y:-1}};
   const LET="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const pipeList=rs=>{const o2=[];rs.forEach((r,yy)=>{(Array.isArray(r)?r:String(r).split("")).forEach((c2,xx)=>{c2==="P"&&o2.push([xx,yy])})});return o2};
-  const plab=(x,y)=>{const i=pipeList(rows).findIndex(z=>z[0]===x&&z[1]===y);return i<0?"":(LET[i]||String(i+1))};
-  const wlab=(x,y)=>{const w=warps[x+","+y];if(!w)return"";if(w.stage)return"→他";const d2=w.to.split(",").map(Number);return"→"+plab(d2[0],d2[1])};
+  const pipeAll=arr=>{const out=[];arr.forEach((ar,a)=>{pipeList(ar.rows).forEach(z=>out.push({a:a,x:z[0],y:z[1]}))});return out};
+  const plab=(x,y,a)=>{sv();a=a==null?ai:a;const i=pipeAll(AR).findIndex(z=>z.a===a&&z.x===x&&z.y===y);return i<0?"":(LET[i]||String(i+1))};
+  const aname=i=>i===0?"メイン":"空間"+(i+1)+"("+((GG.THEMES[AR[i].theme]||{}).n||"")+")";
+  const wlab=(x,y)=>{const w=warps[x+","+y];if(!w)return"";if(w.stage)return"→他";const dd=parseTo(w.to,ai);return"→"+plab(dd.x,dd.y,dd.a)};
   const W=()=>rows[0].length,snap=()=>{hist.push(rows.map(r=>r.join("")));hist.length>60&&hist.shift()};
   const nextSort=(all||[]).reduce((m,z)=>Math.max(m,z.sort),0)+1;
   q(`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" id="geBack">一覧にもどる</button><h2 class="grow" style="margin:0">${row?"ステージを編集":"新しいステージ"}</h2></div>
@@ -685,7 +692,7 @@ async function gmEdit(row,all){
 <label class="small">はば(${GG.MINW}〜${GG.MAXW}マス)<span class="row" style="gap:6px"><input class="in" id="geW" type="number" min="${GG.MINW}" max="${GG.MAXW}" value="${rows[0].length}"><button class="btn sm" id="geWset">変える</button></span></label>
 <label class="small">テストプレイで使うキャラ<select class="in" id="geHero">${heroOpts}</select></label></div>
 <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="gePub"${row&&row.published?" checked":""}> 公開する(アプリの「ゲーム」に出します)</label></div>
-<div class="card" style="margin-top:10px;padding:12px"><div id="gePal" class="row" style="gap:6px;flex-wrap:wrap"></div>
+<div class="card" style="margin-top:10px;padding:12px"><div id="geAreas" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div id="gePal" class="row" style="gap:6px;flex-wrap:wrap"></div>
 <p class="small mut" id="geHint" style="margin:8px 0"></p>
 <div id="geWrap" style="overflow-x:auto;border:1px solid #e3e6ee;border-radius:10px;max-width:100%"><canvas id="geCv" style="display:block;touch-action:none;cursor:crosshair"></canvas></div>
 <p class="small mut" style="margin:8px 0 0">マスをクリックして置きます。ドラッグで、まとめて置けます。右クリックで消せます。スタートは1つ、ゴールは1つ以上必要です。ゴールは、たてに積むと旗ざおが長くなります。</p>
@@ -712,50 +719,65 @@ async function gmEdit(row,all){
   hint();draw();
   const tch=()=>erase?".":tool.startsWith("E:")?digitFor(tool.slice(2)):tool;
   const cellOf=e=>{const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left)/(r.width/W())),Math.floor((e.clientY-r.top)/(r.height/NR))]};
-  const put=(cx,cy,ch)=>{if(cx<0||cy<0||cx>=W()||cy>=NR||rows[cy][cx]===ch)return;if(ch==="S")rows.forEach(r=>{r.forEach((cc,i)=>{cc==="S"&&(r[i]=".")})});rows[cy][cx]=ch};
+  const put=(cx,cy,ch)=>{if(cx<0||cy<0||cx>=W()||cy>=NR||rows[cy][cx]===ch)return;if(ch==="S"&&ai>0){v("スタートは、メインの空間にだけ置けます");return}if(ch==="S")rows.forEach(r=>{r.forEach((cc,i)=>{cc==="S"&&(r[i]=".")})});rows[cy][cx]=ch};
   const line=(a,b,ch)=>{const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1);for(let i=0;i<=n;i++)put(Math.round(a[0]+(b[0]-a[0])*i/n),Math.round(a[1]+(b[1]-a[1])*i/n),ch)};
   cv.onpointerdown=e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}if(tool==="W"){const c0=cellOf(e);rows[c0[1]]&&rows[c0[1]][c0[0]]==="P"?warpDlg(c0[0],c0[1]):v("土管をクリックしてください");return}snap();painting=!0;erase=e.button===2;warned=!1;const cc=cellOf(e);lastCell=cc;const ch0=tch();ch0!==null&&put(cc[0],cc[1],ch0);draw()};
   cv.onpointermove=e=>{if(!painting)return;const cc=cellOf(e);if(cc[0]===lastCell[0]&&cc[1]===lastCell[1])return;const ch=tch();if(ch===null)return;if(ch==="S"){put(cc[0],cc[1],ch)}else line(lastCell,cc,ch);lastCell=cc;draw()};
   cv.onpointerup=cv.onpointercancel=()=>{painting=!1};
   cv.oncontextmenu=e=>e.preventDefault();
-  const renderWarps=()=>{const bx=d("#geWarpList");if(!bx)return;const ks=Object.keys(warps).filter(k=>{const m=k.split(",").map(Number);return rows[m[1]]&&rows[m[1]][m[0]]==="P"});bx.innerHTML=ks.length?ks.map(k=>{const m=k.split(",").map(Number),w=warps[k],dst=w.stage?(((all||[]).find(z=>z.id===w.stage)||{}).name||"(見つかりません)")+" の土管 ("+w.to+")":"このステージの土管 "+plab(+w.to.split(",")[0],+w.to.split(",")[1]);return`<div class="row" style="gap:8px;align-items:center;margin:4px 0"><span>土管 <b>${plab(m[0],m[1])}</b> (${m[0]+1}マス目) → ${o(dst)}</span><button class="btn sm" data-wdel="${k}">やめる</button></div>`}).join(""):'<span class="mut">ワープは、まだ決めていません</span>'};
-  d("#geWarpList").onclick=e=>{const b=e.target.closest("[data-wdel]");if(b){delete warps[b.dataset.wdel];renderWarps();draw()}};
+  const renderWarps=()=>{sv();const bx=d("#geWarpList");if(!bx)return;const items=[];AR.forEach((ar,a)=>{Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number);if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P"))return;const w=ar.warps[k];let dst;if(w.stage)dst=(((all||[]).find(z=>z.id===w.stage)||{}).name||"(見つかりません)")+" の土管 ("+w.to+")";else{const dd=parseTo(w.to,a);dst=aname(dd.a)+" の土管 "+plab(dd.x,dd.y,dd.a)}items.push(`<div class="row" style="gap:8px;align-items:center;margin:4px 0"><span>${o(aname(a))} の土管 <b>${plab(m[0],m[1],a)}</b> (${m[0]+1}マス目) → ${o(dst)}</span><button class="btn sm" data-wdel="${a}|${k}">やめる</button></div>`)})});bx.innerHTML=items.length?items.join(""):'<span class="mut">ワープは、まだ決めていません</span>'};
+  d("#geWarpList").onclick=e=>{const b=e.target.closest("[data-wdel]");if(b){const pr=b.dataset.wdel.split("|");AR[+pr[0]]&&delete AR[+pr[0]].warps[pr[1]];warps=AR[ai].warps;renderWarps();draw()}};
   d("#geWarpTool").onclick=()=>{tool="W";[...pal.querySelectorAll("button")].forEach(z=>z.classList.remove("pri"));hint()};
+  const loadAr=i=>{ai=i;rows=AR[i].rows;theme=AR[i].theme;warps=AR[i].warps;hist=[];d("#geTheme").value=theme;d("#geW").value=W();renderAreas();renderWarps();draw()};
+  const useAr=i=>{sv();loadAr(i)};
+  const newArea=thm=>{const w=30,rs=Array.from({length:NR},(_,y)=>Array(w).fill(y>=NR-2?"#":"."));AR.push({rows:rs,theme:thm||"day",warps:{}});return AR.length-1};
+  const renderAreas=()=>{sv();const bx=d("#geAreas");if(!bx)return;bx.innerHTML=AR.map((z,i)=>`<button class="btn${i===ai?" pri":""}" data-ar="${i}">${o(aname(i))}</button>`).join("")+(AR.length<7?'<button class="btn" id="geArAdd" title="からの空間を、ふやします(土管でつなぎます)">+ 空間をふやす</button>':"")+(ai>0?'<button class="btn bad" id="geArDel">この空間を消す</button>':"")};
+  d("#geAreas").onclick=e=>{const b=e.target.closest("[data-ar]");if(b){useAr(+b.dataset.ar);return}if(e.target.id==="geArAdd"){sv();const n2=newArea("day");loadAr(n2);return}if(e.target.id==="geArDel"){const k=ai;L("この空間を消します。この空間へのワープも、なくなります。よろしいですか?",()=>{sv();AR.splice(k,1);AR.forEach(ar=>{Object.keys(ar.warps).forEach(key=>{const w=ar.warps[key];if(w.stage)return;const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(w.to||"");if(!m||m[1]==null)return;const t2=+m[1];if(t2===k)delete ar.warps[key];else if(t2>k)w.to=(t2-1)+":"+m[2]+","+m[3]})});loadAr(Math.max(0,k-1))},"消す")}};
   function warpDlg(x,y){
-    const key=x+","+y,cur0=warps[key]||null,pipes=pipeList(rows).filter(z=>!(z[0]===x&&z[1]===y)),stgs=(all||[]).filter(z=>!cur||z.id!==cur.id);
+    sv();const key=x+","+y,cur0=warps[key]||null,all2=pipeAll(AR).filter(z=>!(z.a===ai&&z.x===x&&z.y===y)),stgs=(all||[]).filter(z=>!cur||z.id!==cur.id);
+    const val=z=>(z.a===ai?"":z.a+":")+z.x+","+z.y,curTo=cur0&&!cur0.stage?cur0.to:"";
     const stgOpt=stgs.map(z=>`<option value="${o(z.id)}" ${cur0&&cur0.stage===z.id?"selected":""}>${o(z.name)}</option>`).join("");
+    const thOpt=Object.keys(GG.THEMES).map(k=>`<option value="${k}" ${k==="day"?"selected":""}>${GG.THEMES[k].n}</option>`).join("");
     D(`<h3 style="margin-top:0">土管 ${plab(x,y)} のワープ先</h3><div class="row" style="flex-direction:column;align-items:stretch;gap:8px">
-    <label class="row" style="gap:8px"><input type="radio" name="wk" value="same" ${!cur0||!cur0.stage?"checked":""} ${pipes.length?"":"disabled"}>このステージの土管へ</label>
-    <select class="in" id="wsame">${pipes.map(z=>`<option value="${z[0]},${z[1]}" ${cur0&&!cur0.stage&&cur0.to===z[0]+","+z[1]?"selected":""}>土管 ${plab(z[0],z[1])}(${z[0]+1}マス目)</option>`).join("")}</select>
+    <label class="row" style="gap:8px"><input type="radio" name="wk" value="same" ${cur0&&!cur0.stage||(!cur0&&all2.length)?"checked":""} ${all2.length?"":"disabled"}>このステージの、ほかの土管へ(べつの空間の土管も選べます)</label>
+    <select class="in" id="wsame">${all2.map(z=>`<option value="${val(z)}" ${curTo===val(z)?"selected":""}>${o(aname(z.a))} の土管 ${plab(z.x,z.y,z.a)}(${z.x+1}マス目)</option>`).join("")}</select>
     <label class="row" style="gap:8px"><input type="checkbox" id="wback" checked>あいての土管からも、ここへ、もどれるようにする</label>
+    <label class="row" style="gap:8px"><input type="radio" name="wk" value="new" ${!cur0&&!all2.length?"checked":""} ${AR.length<7?"":"disabled"}>あたらしい空間(昼のステージ、夜のステージなど)を作って、つなぐ</label>
+    <label class="small">その空間の背景<select class="in" id="wnewtheme">${thOpt}</select></label>
+    <div class="small mut">その空間は、このステージの中に生まれます。土管が1つ置かれていて、もどれるようにつながります。作ったあとは、その空間を、自由に作れます。</div>
     <label class="row" style="gap:8px"><input type="radio" name="wk" value="other" ${cur0&&cur0.stage?"checked":""} ${stgs.length?"":"disabled"}>ほかのステージの土管へ</label>
     <select class="in" id="wstg">${stgOpt||'<option value="">(ほかのステージがありません)</option>'}</select>
     <select class="in" id="wpipe"></select>
     <div class="small mut">ほかのステージでは、行った先の土管からも、もどるには、そのステージ側でも、ワープを決めてください。ほかのステージに行くと、コインや時間は、新しく数えなおします(のこりのミスは、つづきます)。</div></div>
     <div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn bad" data-del>ワープをやめる</button><span><button class="btn" data-x>閉じる</button> <button class="btn pri" data-y>決める</button></span></div>`,n=>{
       const Q=z=>n.querySelector(z);
-      const fillPipes=()=>{const sg=stgs.find(z=>z.id===Q("#wstg").value),ps=sg&&sg.data&&Array.isArray(sg.data.rows)?pipeList(sg.data.rows):[];Q("#wpipe").innerHTML=ps.length?ps.map((z,i)=>`<option value="${z[0]},${z[1]}" ${cur0&&cur0.stage===(sg&&sg.id)&&cur0.to===z[0]+","+z[1]?"selected":""}>土管 ${LET[i]||i+1}(${z[0]+1}マス目)</option>`).join(""):'<option value="">(そのステージに、土管がありません)</option>'};
+      const fillPipes=()=>{const sg=stgs.find(z=>z.id===Q("#wstg").value),dt=sg&&sg.data&&Array.isArray(sg.data.rows)?sg.data:null,arr=dt?[{rows:dt.rows}].concat((dt.areas||[]).map(z=>({rows:z.rows}))):[],ps=pipeAll(arr);Q("#wpipe").innerHTML=ps.length?ps.map((z,i)=>`<option value="${z.a?z.a+":":""}${z.x},${z.y}" ${cur0&&cur0.stage===(sg&&sg.id)&&cur0.to===(z.a?z.a+":":"")+z.x+","+z.y?"selected":""}>${z.a?"空間"+(z.a+1):"メイン"} の土管 ${LET[i]||i+1}(${z.x+1}マス目)</option>`).join(""):'<option value="">(そのステージに、土管がありません)</option>'};
       Q("#wstg").onchange=fillPipes;fillPipes();
       Q("[data-x]").onclick=_;
       Q("[data-del]").onclick=()=>{delete warps[key];_();renderWarps();draw()};
       Q("[data-y]").onclick=()=>{const kd=(n.querySelector('input[name="wk"]:checked')||{}).value;
-        if(kd==="same"){const to=Q("#wsame").value;if(!to){v("ワープ先を選んでください");return}warps[key]={to:to};Q("#wback").checked&&(warps[to]={to:key})}
+        if(kd==="same"){const to=Q("#wsame").value;if(!to){v("ワープ先を選んでください");return}warps[key]={to:to};if(Q("#wback").checked){const dd=parseTo(to,ai);AR[dd.a].warps[dd.x+","+dd.y]={to:(dd.a===ai?"":ai+":")+key}}}
+        else if(kd==="new"){sv();const thm=Q("#wnewtheme").value,ni=newArea(thm),py=NR-3;AR[ni].rows[py][3]="P";warps[key]={to:ni+":3,"+py};AR[ni].warps["3,"+py]={to:ai+":"+key};_();loadAr(ni);v("あたらしい空間を作りました。ここを、自由に作ってください");return}
         else if(kd==="other"){const sid=Q("#wstg").value,to=Q("#wpipe").value;if(!sid||!to){v("ワープ先を選んでください");return}warps[key]={stage:sid,to:to}}
         else{v("ワープ先を選んでください");return}
         _();renderWarps();draw()}
     })
   }
-  renderWarps();
+  renderAreas();renderWarps();
   const setW=n=>{n=Math.max(GG.MINW,Math.min(GG.MAXW,parseInt(n,10)||W()));snap();const w=W();
     if(n>w)rows.forEach((r,y)=>{const pad=(y>=NR-2&&r[w-1]==="#")?"#":".";for(let i=w;i<n;i++)r.push(pad)});else rows=rows.map(r=>r.slice(0,n));
     d("#geW").value=n;draw()};
   d("#geWset").onclick=()=>setW(d("#geW").value);
-  d("#geTheme").onchange=e=>{theme=e.target.value;draw()};
+  d("#geTheme").onchange=e=>{theme=e.target.value;AR[ai].theme=theme;renderAreas();draw()};
   d("#geUndo").onclick=()=>{const h=hist.pop();if(!h){v("もどせるものがありません");return}rows=h.map(s=>s.split(""));d("#geW").value=W();draw()};
   d("#geGround").onclick=()=>{snap();for(let y=NR-2;y<NR;y++)rows[y]=rows[y].map(()=>"#");draw()};
   d("#geClear").onclick=()=>L("ぜんぶ消します(「ひとつもどす」で、もどせます)。よろしいですか?",()=>{snap();rows=rows.map(r=>r.map(()=>"."));draw()},"消す");
   d("#geBack").onclick=()=>C.game();
-  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});const wp={};Object.keys(warps).forEach(k=>{const m=k.split(",").map(Number),w=warps[k];if(!(rows[m[1]]&&rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const d2=w.to.split(",").map(Number);rows[d2[1]]&&rows[d2[1]][d2[0]]==="P"&&(wp[k]=w)});const out={rows:rws,theme,enemies:en};Object.keys(wp).length&&(out.warps=wp);return out};
+  const stage=()=>{sv();const usedAll=new Set(AR.map(ar=>ar.rows.map(r=>r.join("")).join("")).join("").match(/[1-8]/g)||[]),en={};usedAll.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});
+    const prune=(ar,a0)=>{const wp={};Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number),w=ar.warps[k];if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const dd=parseTo(w.to,a0),tr=AR[dd.a];tr&&tr.rows[dd.y]&&tr.rows[dd.y][dd.x]==="P"&&(wp[k]=w)});return wp};
+    const out={rows:AR[0].rows.map(r=>r.join("")),theme:AR[0].theme,enemies:en},w0=prune(AR[0],0);Object.keys(w0).length&&(out.warps=w0);
+    if(AR.length>1)out.areas=AR.slice(1).map((ar,i)=>{const o2={rows:ar.rows.map(r=>r.join("")),theme:ar.theme},wp=prune(ar,i+1);Object.keys(wp).length&&(o2.warps=wp);return o2});
+    return out};
   d("#geTest").onclick=async()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();let th={};try{const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();r&&r.data&&r.data.hit&&(th=r.data.hit)}catch{}GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,tileHit:th,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
