@@ -166,7 +166,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="tiles"?" pri":""}" data-gmv="tiles">当たり判定</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -586,12 +586,56 @@ function frEdit(t,list){
     }
   })
 }
+const GT_LIST=[["ground","#","じめん"],["block","B","ブロック"],["coinblock","b","コイン入りブロック"],["qblock","?","はてなブロック"],["usedblock","x","つかいおわったブロック"],["pipe","P","ワープ土管"],["coin","o","コイン"],["spike","^","トゲ"],["goal","G","ゴール"],["flag","F","中間ポイントの旗"]];
+const GT_DEF={spike:{l:5,r:5,t:16,b:0}};
+async function gmTiles(){
+  const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();
+  const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())}};
+  if(r.error){q(gmChips("tiles")+'<h2>当たり判定</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_tile_hit.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");back();return}
+  const saved=r.data&&r.data.hit&&typeof r.data.hit==="object"?r.data.hit:{},cur={};
+  GT_LIST.forEach(z=>{const s0=saved[z[0]]||GT_DEF[z[0]]||{};cur[z[0]]={l:+s0.l||0,r:+s0.r||0,t:+s0.t||0,b:+s0.b||0}});
+  const th=GG.THEMES&&GG.THEMES.day;
+  q(`${gmChips("tiles")}<h2>当たり判定(ステージにおくもの)</h2>
+<p class="mut small">じめん・ブロック・コイン・トゲ・ゴールなどの、「当たり」のはんいを決めます。すべてのステージに、同じように効きます。赤い枠が当たりです。枠の中をドラッグして動かし、左上と右下の白い四角で大きさを変えます(枠をクリックしてから、矢印キーでも動かせます。Shift で5pxずつ、Ctrl+矢印で大きさ)。数字は、マスのふちから内がわへへらす量(px・0〜24)です。絵は、そのままです。</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:10px">${GT_LIST.map(z=>`<div class="card" style="padding:10px" data-tk="${z[0]}"><div><b>${o(z[2])}</b></div><canvas width="128" height="128" tabindex="0" style="width:128px;height:128px;touch-action:none;border:1px dashed #999;border-radius:8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;margin:6px 0;outline:none"></canvas><div class="row" style="gap:4px;flex-wrap:wrap">${[["l","左"],["r","右"],["t","上"],["b","下"]].map(k=>`<label class="small">${k[1]}<input class="in" data-k="${k[0]}" type="number" min="0" max="24" style="width:54px" value="${cur[z[0]][k[0]]}"></label>`).join("")}</div><button class="btn sm" type="button" data-rs="${z[0]}" style="margin-top:6px">もとにもどす</button></div>`).join("")}</div>
+<div class="row" style="margin-top:14px;gap:8px"><button class="btn pri" id="gtSave">保存</button><button class="btn" id="gtAll" type="button">ぜんぶ、もとにもどす</button></div>`);
+  const K=4,lim=(x)=>Math.min(24,Math.max(0,Math.round(+x||0)));
+  const cards={};
+  const norm=o2=>{o2.l=lim(o2.l);o2.r=lim(o2.r);o2.t=lim(o2.t);o2.b=lim(o2.b);if(o2.l+o2.r>26){const f=26/(o2.l+o2.r);o2.l=Math.floor(o2.l*f);o2.r=Math.floor(o2.r*f)}if(o2.t+o2.b>26){const f=26/(o2.t+o2.b);o2.t=Math.floor(o2.t*f);o2.b=Math.floor(o2.b*f)}return o2};
+  document.querySelectorAll("[data-tk]").forEach(card=>{
+    const key=card.dataset.tk,ch=GT_LIST.find(z=>z[0]===key)[1],cv=card.querySelector("canvas"),cx=cv.getContext("2d"),ins=cur[key];cards[key]=ins;
+    const draw=()=>{cx.clearRect(0,0,128,128);try{GG.drawTile(cx,ch,0,0,128,th,{eraser:!0,top:!0,flag:!0,t:0})}catch{}
+      const X=ins.l*K,Y=ins.t*K,Wd=128-(ins.l+ins.r)*K,Ht=128-(ins.t+ins.b)*K;cx.fillStyle="rgba(229,72,77,.2)";cx.fillRect(X,Y,Wd,Ht);cx.strokeStyle="#e5484d";cx.lineWidth=2;cx.strokeRect(X,Y,Wd,Ht);cx.fillStyle="#fff";[[X,Y],[X+Wd,Y+Ht]].forEach(z=>{cx.fillRect(z[0]-6,z[1]-6,12,12);cx.strokeRect(z[0]-6,z[1]-6,12,12)})};
+    const sync=()=>{norm(ins);["l","r","t","b"].forEach(k=>{card.querySelector('[data-k="'+k+'"]').value=ins[k]});draw()};
+    const pos=e=>{const rc=cv.getBoundingClientRect();return[(e.clientX-rc.left)*128/rc.width,(e.clientY-rc.top)*128/rc.height]};
+    let dr=null;
+    cv.onpointerdown=e=>{const[px,py]=pos(e);cv.focus();const X=ins.l*K,Y=ins.t*K,x1=128-ins.r*K,y1=128-ins.b*K;let kd="";
+      if(Math.abs(px-X)<=10&&Math.abs(py-Y)<=10)kd="tl";else if(Math.abs(px-x1)<=10&&Math.abs(py-y1)<=10)kd="br";else if(px>=X&&px<=x1&&py>=Y&&py<=y1)kd="mv";
+      if(!kd)return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}dr={k:kd,px:px,py:py,o:Object.assign({},ins)}};
+    cv.onpointermove=e=>{const[px,py]=pos(e);if(!dr){const X=ins.l*K,Y=ins.t*K,x1=128-ins.r*K,y1=128-ins.b*K;cv.style.cursor=(Math.abs(px-X)<=10&&Math.abs(py-Y)<=10)||(Math.abs(px-x1)<=10&&Math.abs(py-y1)<=10)?"nwse-resize":(px>=X&&px<=x1&&py>=Y&&py<=y1?"move":"default");return}
+      const dx=Math.round((px-dr.px)/K),dy=Math.round((py-dr.py)/K),o0=dr.o;
+      if(dr.k==="mv"){const nl=Math.min(24,Math.max(0,o0.l+dx)),sx=nl-o0.l,nr=o0.r-sx,nt=Math.min(24,Math.max(0,o0.t+dy)),sy=nt-o0.t,nb=o0.b-sy;Object.assign(ins,{l:nl,r:Math.max(0,nr),t:nt,b:Math.max(0,nb)})}
+      else if(dr.k==="tl")Object.assign(ins,{l:o0.l+dx,t:o0.t+dy});
+      else Object.assign(ins,{r:o0.r-dx,b:o0.b-dy});
+      sync()};
+    cv.onpointerup=cv.onpointercancel=()=>{dr=null};
+    cv.onkeydown=e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!m)return;e.preventDefault();const st2=e.shiftKey?5:1;
+      if(e.ctrlKey||e.metaKey){ins.r=ins.r-m[0]*st2;ins.b=ins.b-m[1]*st2}else{const nl=Math.min(24,Math.max(0,ins.l+m[0]*st2)),sx=nl-ins.l,nt=Math.min(24,Math.max(0,ins.t+m[1]*st2)),sy=nt-ins.t;ins.l=nl;ins.r=Math.max(0,ins.r-sx);ins.t=nt;ins.b=Math.max(0,ins.b-sy)}sync()};
+    card.querySelectorAll("[data-k]").forEach(inp=>{inp.oninput=()=>{ins[inp.dataset.k]=+inp.value||0;norm(ins);draw()}});
+    card.querySelector("[data-rs]").onclick=()=>{Object.assign(ins,{l:0,r:0,t:0,b:0},GT_DEF[key]||{});sync()};
+    draw()});
+  d("#gtAll").onclick=()=>{document.querySelectorAll("[data-rs]").forEach(b=>b.click())};
+  d("#gtSave").onclick=async()=>{const hit={};GT_LIST.forEach(z=>{const o2=cards[z[0]],df=Object.assign({l:0,r:0,t:0,b:0},GT_DEF[z[0]]||{});if(o2.l!==df.l||o2.r!==df.r||o2.t!==df.t||o2.b!==df.b)hit[z[0]]={l:o2.l,r:o2.r,t:o2.t,b:o2.b}});
+    await S(()=>c.from("game_tile_hit").upsert({key:"all",hit:hit,updated_at:new Date().toISOString()}).select("key"),"保存しました")&&gmTiles()};
+  d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};
+}
 const GM_SOL=ch=>"#Bb?x".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
   if(GMV==="enemies"){await gmEnemies();return}
   if(GMV==="events"){await gmEvents();return}
   if(GMV==="exchange"){await gmExchange();return}
+  if(GMV==="tiles"){await gmTiles();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
@@ -626,7 +670,7 @@ async function gmEdit(row,all){
   const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{},hitW:z.hit_w,hitH:z.hit_h,hitX:z.hit_x,hitY:z.hit_y}:null};
   const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
-  let warps=JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}));const TH0=row&&row.data&&row.data.tileHit||{};
+  let warps=JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}));
   const LET="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const pipeList=rs=>{const o2=[];rs.forEach((r,yy)=>{(Array.isArray(r)?r:String(r).split("")).forEach((c2,xx)=>{c2==="P"&&o2.push([xx,yy])})});return o2};
   const plab=(x,y)=>{const i=pipeList(rows).findIndex(z=>z[0]===x&&z[1]===y);return i<0?"":(LET[i]||String(i+1))};
@@ -645,9 +689,7 @@ async function gmEdit(row,all){
 <p class="small mut" id="geHint" style="margin:8px 0"></p>
 <div id="geWrap" style="overflow-x:auto;border:1px solid #e3e6ee;border-radius:10px;max-width:100%"><canvas id="geCv" style="display:block;touch-action:none;cursor:crosshair"></canvas></div>
 <p class="small mut" style="margin:8px 0 0">マスをクリックして置きます。ドラッグで、まとめて置けます。右クリックで消せます。スタートは1つ、ゴールは1つ以上必要です。ゴールは、たてに積むと旗ざおが長くなります。</p>
-<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="geUndo">ひとつもどす</button><button class="btn" id="geGround">地面をひく</button><button class="btn" id="geClear">ぜんぶ消す</button><button class="btn" id="geWarpTool" title="土管を置いてから、これを押して、土管をクリックします">ワープ先を決める</button><span class="grow"></span><button class="btn" id="geTest">テストプレイ</button><button class="btn pri" id="geSave">保存</button></div></div><div class="card" style="margin-top:10px;padding:12px"><b>ワープ土管</b><p class="small mut" style="margin:6px 0">土管(パレットの「ワープ土管」)を置いて、「ワープ先を決める」を押し、土管をクリックします。遊ぶ人は、土管の上で「した」(ドロップ)を押すと、ワープします。同じステージの土管や、ほかのステージの土管に行けます。</p><div id="geWarpList" class="small"></div></div>
-<div class="card" style="margin-top:10px;padding:12px"><b>ブロック・ゴールの当たり判定</b><p class="small mut" style="margin:6px 0">マスの内がわで、どこまでを「当たり」にするかを決めます。数字は、マスのふちから、内がわへへらす量(px・0〜14)です。0は、マスいっぱいです。絵は、そのままです。</p>
-<div class="row" style="gap:16px;flex-wrap:wrap;align-items:flex-start">${[["b","ブロック(ブロック・コイン入り・はてな・つかいおわり)","B"],["g","ゴール","G"]].map(z=>`<div><div class="small"><b>${z[1]}</b></div><div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0">${[["l","左"],["r","右"],["t","上"],["b","下"]].map(k=>`<label class="small">${k[1]}<input class="in" id="th${z[0]}${k[0]}" type="number" min="0" max="14" placeholder="0" style="width:62px" value="${(TH0[z[0]==="b"?"block":"goal"]||{})[k[0]]||""}"></label>`).join("")}</div><canvas id="thp${z[0]}" width="96" height="96" style="border:1px dashed #999;border-radius:8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px"></canvas></div>`).join("")}</div></div>`);
+<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="geUndo">ひとつもどす</button><button class="btn" id="geGround">地面をひく</button><button class="btn" id="geClear">ぜんぶ消す</button><button class="btn" id="geWarpTool" title="土管を置いてから、これを押して、土管をクリックします">ワープ先を決める</button><span class="grow"></span><button class="btn" id="geTest">テストプレイ</button><button class="btn pri" id="geSave">保存</button></div></div><div class="card" style="margin-top:10px;padding:12px"><b>ワープ土管</b><p class="small mut" style="margin:6px 0">土管(パレットの「ワープ土管」)を置いて、「ワープ先を決める」を押し、土管をクリックします。遊ぶ人は、土管の上で「した」(ドロップ)を押すと、ワープします。同じステージの土管や、ほかのステージの土管に行けます。</p><div id="geWarpList" class="small"></div></div>`);
   const cv=d("#geCv"),gx=cv.getContext("2d");
   const draw=()=>{
     const w=W(),th=GG.THEMES[theme]||GG.THEMES.day,EM=eMap(),HI=heroImgEl();cv.width=w*CELL;cv.height=NR*CELL;
@@ -703,21 +745,18 @@ async function gmEdit(row,all){
         _();renderWarps();draw()}
     })
   }
-  const THF=[["b","block"],["g","goal"]],THK=["l","r","t","b"];
-  const readTH=()=>{const out={};let any=!1;THF.forEach(z=>{const q2={};THK.forEach(k=>{const v2=Math.min(14,Math.max(0,Math.round(+d("#th"+z[0]+k).value||0)));q2[k]=v2;v2&&(any=!0)});out[z[1]]=q2});return any?out:null};
-  const drawTH=()=>{THF.forEach(z=>{const cv2=d("#thp"+z[0]),c2=cv2.getContext("2d"),k=3,th=GG.THEMES[theme]||GG.THEMES.day;c2.clearRect(0,0,96,96);GG.drawTile(c2,z[0]==="b"?"B":"G",0,0,96,th,{eraser:!0,top:!0,flag:!0});const q2={};THK.forEach(kk=>{q2[kk]=Math.min(14,Math.max(0,Math.round(+d("#th"+z[0]+kk).value||0)))});c2.strokeStyle="#e5484d";c2.lineWidth=2;c2.fillStyle="rgba(229,72,77,.18)";const X=q2.l*k,Y=q2.t*k,Wd=96-(q2.l+q2.r)*k,Ht=96-(q2.t+q2.b)*k;c2.fillRect(X,Y,Wd,Ht);c2.strokeRect(X,Y,Wd,Ht)})};
-  THF.forEach(z=>THK.forEach(k=>{d("#th"+z[0]+k).oninput=drawTH}));drawTH();renderWarps();
+  renderWarps();
   const setW=n=>{n=Math.max(GG.MINW,Math.min(GG.MAXW,parseInt(n,10)||W()));snap();const w=W();
     if(n>w)rows.forEach((r,y)=>{const pad=(y>=NR-2&&r[w-1]==="#")?"#":".";for(let i=w;i<n;i++)r.push(pad)});else rows=rows.map(r=>r.slice(0,n));
     d("#geW").value=n;draw()};
   d("#geWset").onclick=()=>setW(d("#geW").value);
-  d("#geTheme").onchange=e=>{theme=e.target.value;draw();drawTH()};
+  d("#geTheme").onchange=e=>{theme=e.target.value;draw()};
   d("#geUndo").onclick=()=>{const h=hist.pop();if(!h){v("もどせるものがありません");return}rows=h.map(s=>s.split(""));d("#geW").value=W();draw()};
   d("#geGround").onclick=()=>{snap();for(let y=NR-2;y<NR;y++)rows[y]=rows[y].map(()=>"#");draw()};
   d("#geClear").onclick=()=>L("ぜんぶ消します(「ひとつもどす」で、もどせます)。よろしいですか?",()=>{snap();rows=rows.map(r=>r.map(()=>"."));draw()},"消す");
   d("#geBack").onclick=()=>C.game();
-  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});const wp={};Object.keys(warps).forEach(k=>{const m=k.split(",").map(Number),w=warps[k];if(!(rows[m[1]]&&rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const d2=w.to.split(",").map(Number);rows[d2[1]]&&rows[d2[1]][d2[0]]==="P"&&(wp[k]=w)});const out={rows:rws,theme,enemies:en};Object.keys(wp).length&&(out.warps=wp);const th2=readTH();th2&&(out.tileHit=th2);return out};
-  d("#geTest").onclick=()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
+  const stage=()=>{const rws=rows.map(r=>r.join("")),used=new Set(rws.join("").match(/[1-8]/g)||[]),en={};used.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});const wp={};Object.keys(warps).forEach(k=>{const m=k.split(",").map(Number),w=warps[k];if(!(rows[m[1]]&&rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const d2=w.to.split(",").map(Number);rows[d2[1]]&&rows[d2[1]][d2[0]]==="P"&&(wp[k]=w)});const out={rows:rws,theme,enemies:en};Object.keys(wp).length&&(out.warps=wp);return out};
+  d("#geTest").onclick=async()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();let th={};try{const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();r&&r.data&&r.data.hit&&(th=r.data.hit)}catch{}GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,tileHit:th,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
     const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}

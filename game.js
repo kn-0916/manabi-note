@@ -355,9 +355,17 @@
       heroImg.src = hero.img;
     }
     var warps = stage.warps && typeof stage.warps === "object" ? stage.warps : {}, warp = null, warpCool = 0;
-    var THs = stage.tileHit && typeof stage.tileHit === "object" ? stage.tileHit : {};
-    function nzIns(q) { q = q || {}; return { l: clamp(Math.round(q.l || 0), 0, 14), r: clamp(Math.round(q.r || 0), 0, 14), t: clamp(Math.round(q.t || 0), 0, 14), b: clamp(Math.round(q.b || 0), 0, 14) }; }
-    var TH = { block: nzIns(THs.block), goal: nzIns(THs.goal) }, hasBI = !!(TH.block.l || TH.block.r || TH.block.t || TH.block.b);
+    function nzIns(q) {
+      q = q || {};
+      var o2 = { l: clamp(Math.round(q.l || 0), 0, 24), r: clamp(Math.round(q.r || 0), 0, 24), t: clamp(Math.round(q.t || 0), 0, 24), b: clamp(Math.round(q.b || 0), 0, 24) };
+      if (o2.l + o2.r > TS - 6) { var kx = (TS - 6) / (o2.l + o2.r); o2.l = Math.floor(o2.l * kx); o2.r = Math.floor(o2.r * kx); }
+      if (o2.t + o2.b > TS - 6) { var ky = (TS - 6) / (o2.t + o2.b); o2.t = Math.floor(o2.t * ky); o2.b = Math.floor(o2.b * ky); }
+      return o2;
+    }
+    var TD = { ground: nzIns(), block: nzIns(), coinblock: nzIns(), qblock: nzIns(), usedblock: nzIns(), pipe: nzIns(), coin: nzIns(), spike: nzIns({ l: 5, r: 5, t: 16, b: 0 }), goal: nzIns(), flag: nzIns() };
+    var THs = opts.tileHit && typeof opts.tileHit === "object" ? opts.tileHit : {};
+    Object.keys(TD).forEach(function (k) { if (THs[k] && typeof THs[k] === "object") TD[k] = nzIns(THs[k]); });
+    var CHK = { "#": "ground", B: "block", b: "coinblock", "?": "qblock", x: "usedblock", P: "pipe", o: "coin", "^": "spike", G: "goal", F: "flag" };
     var enemyDefs = stage.enemies && typeof stage.enemies === "object" ? stage.enemies : {}, enemyImgs = {};
     Object.keys(enemyDefs).forEach(function (dg) {
       var df = enemyDefs[dg];
@@ -441,7 +449,8 @@
       return grid[ty][tx];
     }
 
-    function ins(ch) { return hasBI && (ch === "B" || ch === "b" || ch === "?" || ch === "x") ? TH.block : null; }
+    function ins(ch) { var k = CHK[ch], q = k && TD[k]; return q && (q.l || q.r || q.t || q.b) ? q : null; }
+    function tileRect(tx, ty, ch) { var q = ins(ch) || { l: 0, r: 0, t: 0, b: 0 }; return { x: tx * TS + q.l, y: ty * TS + q.t, w: TS - q.l - q.r, h: TS - q.t - q.b }; }
     function solidRect(tx, ty, ch) { var q = ins(ch); return q ? { x0: tx * TS + q.l, x1: (tx + 1) * TS - q.r, y0: ty * TS + q.t, y1: (ty + 1) * TS - q.b } : { x0: tx * TS, x1: (tx + 1) * TS, y0: ty * TS, y1: (ty + 1) * TS }; }
     function solidPt(x, y) { var tx = Math.floor(x / TS), ty = Math.floor(y / TS), ch = tile(tx, ty); if (!solid(ch)) return false; var q = ins(ch); if (!q) return true; return x >= tx * TS + q.l && x < (tx + 1) * TS - q.r && y >= ty * TS + q.t && y < (ty + 1) * TS - q.b; }
     function resolveX(b) {
@@ -614,13 +623,12 @@
       var l = Math.floor(p.x / TS), r = Math.floor((p.x + p.w - 1) / TS), t = Math.floor(p.y / TS), b = Math.floor((p.y + p.h - 1) / TS);
       for (var ty = t; ty <= b; ty++) for (var tx = l; tx <= r; tx++) {
         var c = tile(tx, ty);
-        if (c === "o") { grid[ty][tx] = "."; gainCoin(tx * TS + TS / 2, ty * TS + TS / 2); }
-        else if (c === "F") { setCheckpoint(tx, ty); }
+        if (c === "o") { if (overlap(p, tileRect(tx, ty, c))) { grid[ty][tx] = "."; gainCoin(tx * TS + TS / 2, ty * TS + TS / 2); } }
+        else if (c === "F") { if (overlap(p, tileRect(tx, ty, c))) setCheckpoint(tx, ty); }
         else if (c === "^") {
-          var sp = { x: tx * TS + 5, y: ty * TS + 16, w: TS - 10, h: TS - 16 };
-          if (ghostT <= 0 && overlap({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 3 }, sp)) { die(); return; }
+          if (ghostT <= 0 && overlap({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 3 }, tileRect(tx, ty, c))) { die(); return; }
         }
-        else if (c === "G") { var gi = TH.goal; if (overlap(p, { x: tx * TS + gi.l, y: ty * TS + gi.t, w: TS - gi.l - gi.r, h: TS - gi.t - gi.b })) { clear(); return; } }
+        else if (c === "G") { if (overlap(p, tileRect(tx, ty, c))) { clear(); return; } }
       }
     }
 
