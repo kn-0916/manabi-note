@@ -72,36 +72,51 @@
   function solid(ch) { return ch === "#" || ch === "B" || ch === "b" || ch === "?" || ch === "x" || ch === "P"; }
   function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
 
+  // ワープ先の書き方: "x,y"(同じ空間) または "空間の番号:x,y"
+  function parseWK(k) { var m = /^(?:(\d+):)?(\d+),(\d+)$/.exec(String(k || "")); return m ? { a: m[1] == null ? null : +m[1], x: +m[2], y: +m[3] } : null; }
+
   // ステージの形がただしいか調べる
   function validate(st) {
     var errs = [];
     if (!st || !Array.isArray(st.rows)) return { ok: false, errors: ["ステージのデータがありません"] };
-    if (st.rows.length !== ROWS) errs.push("高さは" + ROWS + "段にしてください");
-    var w = st.rows[0] ? String(st.rows[0]).length : 0;
-    if (w < MINW || w > MAXW) errs.push("はばは" + MINW + "〜" + MAXW + "マスにしてください");
+    var areas = Array.isArray(st.areas) ? st.areas : [];
+    if (areas.length > 6) errs.push("空間は、6つまでです");
     var s = 0, g = 0, bad = false, uneven = false;
-    st.rows.forEach(function (r) {
-      r = String(r);
-      if (r.length !== w) uneven = true;
-      for (var i = 0; i < r.length; i++) {
-        var c = r[i];
-        if (VALID.indexOf(c) < 0) bad = true;
-        if (c === "S") s++;
-        if (c === "G") g++;
-      }
-    });
-    if (uneven) errs.push("各段のはばがそろっていません");
-    if (bad) errs.push("使えない文字が入っています");
-    if (s !== 1) errs.push("スタートは、ちょうど1つ置いてください");
-    if (g < 1) errs.push("ゴールを1つ以上置いてください");
-    if (st.warps && typeof st.warps === "object") {
-      Object.keys(st.warps).forEach(function (k) {
-        var m = /^(\d+),(\d+)$/.exec(k), wp = st.warps[k];
-        if (!m || !st.rows[+m[2]] || String(st.rows[+m[2]])[+m[1]] !== "P") { errs.push("ワープの設定が、土管のないマスについています"); return; }
-        if (!wp || typeof wp.to !== "string" || !/^\d+,\d+$/.test(wp.to)) { errs.push("ワープ先が正しくありません"); return; }
-        if (!wp.stage) { var d2 = wp.to.split(","); if (!st.rows[+d2[1]] || String(st.rows[+d2[1]])[+d2[0]] !== "P") errs.push("ワープ先の土管が見つかりません"); }
+    function chkRows(rows, isMain) {
+      if (!Array.isArray(rows) || rows.length !== ROWS) { errs.push("高さは" + ROWS + "段にしてください"); return; }
+      var w = rows[0] ? String(rows[0]).length : 0;
+      if (w < MINW || w > MAXW) errs.push("はばは" + MINW + "〜" + MAXW + "マスにしてください");
+      rows.forEach(function (r) {
+        r = String(r);
+        if (r.length !== w) uneven = true;
+        for (var i = 0; i < r.length; i++) {
+          var c = r[i];
+          if (VALID.indexOf(c) < 0) bad = true;
+          if (c === "S") s += isMain ? 1 : 100;
+          if (c === "G") g++;
+        }
       });
     }
+    chkRows(st.rows, true);
+    areas.forEach(function (a) { chkRows(a && a.rows, false); });
+    if (uneven) errs.push("各段のはばがそろっていません");
+    if (bad) errs.push("使えない文字が入っています");
+    if (s !== 1) errs.push("スタートは、メインの空間に、ちょうど1つ置いてください");
+    if (g < 1) errs.push("ゴールを1つ以上置いてください");
+    function rowsOf(i) { return i === 0 ? st.rows : (areas[i - 1] && areas[i - 1].rows); }
+    function cell(i, x, y) { var r = rowsOf(i); return r && r[y] ? String(r[y])[x] : undefined; }
+    function chkWarps(wm, ai) {
+      if (!wm || typeof wm !== "object") return;
+      Object.keys(wm).forEach(function (k) {
+        var m = parseWK(k), wp = wm[k];
+        if (!m || m.a != null || cell(ai, m.x, m.y) !== "P") { errs.push("ワープの設定が、土管のないマスについています"); return; }
+        var d = wp && typeof wp.to === "string" ? parseWK(wp.to) : null;
+        if (!d) { errs.push("ワープ先が正しくありません"); return; }
+        if (!wp.stage) { var da = d.a == null ? ai : d.a; if (cell(da, d.x, d.y) !== "P") errs.push("ワープ先の土管が見つかりません"); }
+      });
+    }
+    chkWarps(st.warps, 0);
+    areas.forEach(function (a, i) { chkWarps(a && a.warps, i + 1); });
     return { ok: errs.length === 0, errors: errs };
   }
 
@@ -354,7 +369,9 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
-    var warps = stage.warps && typeof stage.warps === "object" ? stage.warps : {}, warp = null, warpCool = 0;
+    var areasDef = [{ rows: stage.rows, theme: stage.theme, warps: stage.warps }].concat((Array.isArray(stage.areas) ? stage.areas : []).map(function (a) { return { rows: a.rows, theme: a.theme, warps: a.warps }; }));
+    var AS = [], ca = 0;
+    var warps = {}, warp = null, warpCool = 0;
     function nzIns(q) {
       q = q || {};
       var o2 = { l: clamp(Math.round(q.l || 0), 0, 24), r: clamp(Math.round(q.r || 0), 0, 24), t: clamp(Math.round(q.t || 0), 0, 24), b: clamp(Math.round(q.b || 0), 0, 24) };
@@ -412,34 +429,48 @@
     var scale = 1, viewW = 400, viewH = ROWS * 32, dpr = 1;
     var raf = 0, last = 0, acc = 0, destroyed = false, overlay = null;
 
-    function build() {
-      grid = stage.rows.map(function (r) { return String(r).split(""); });
-      enemies = []; fx = []; coins = 0; totalCoins = 0; frames = 0;
-      for (var y = 0; y < ROWS; y++) for (var x = 0; x < W; x++) {
-        var c = grid[y][x];
-        if (c === "S") { startPt = { x: x * TS + (TS - 24) / 2, y: y * TS + TS - 28 }; grid[y][x] = "."; }
+    function parseArea(i) {
+      var d0 = areasDef[i], g2 = d0.rows.map(function (r) { return String(r).split(""); }), w2 = g2[0].length, en = [], sp = null, tc = 0;
+      for (var y = 0; y < ROWS; y++) for (var x = 0; x < w2; x++) {
+        var c = g2[y][x];
+        if (c === "S") { if (i === 0) sp = { x: x * TS + (TS - 24) / 2, y: y * TS + TS - 28 }; g2[y][x] = "."; }
         else if (c === "e" || c === "f" || c === "h" || (c >= "1" && c <= "8")) {
           var plain = c === "e" || c === "f" || c === "h", edf = plain ? null : enemyDefs[c], esp = clamp(Math.round(edf && edf.speed || 5), 1, 9);
           var ew = clamp(Math.round(edf && edf.hw || 26), 8, 56), eh = clamp(Math.round(edf && edf.hh || 22), 8, 56), ex0 = x * TS + TS / 2 - ew / 2, ey0 = y * TS + TS - eh;
-          enemies.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c, hx: clamp(Math.round(edf && edf.hx || 0), -32, 32), hy: clamp(Math.round(edf && edf.hy || 0), -32, 32),
+          en.push({ x: ex0, y: ey0, w: ew, h: eh, vx: -0.8 * (0.6 + 0.08 * esp), vy: 0, dead: 0, ground: false, ch: plain ? "" : c, hx: clamp(Math.round(edf && edf.hx || 0), -32, 32), hy: clamp(Math.round(edf && edf.hy || 0), -32, 32),
             kind: c === "f" ? "fly" : c === "h" ? "hop" : (edf && (edf.kind === "fly" || edf.kind === "hop" || edf.kind === "still") ? edf.kind : ""), ox: ex0, by: ey0, ph: x * 0.7, jt: 40 + (x * 13) % 40 });
-          grid[y][x] = ".";
+          g2[y][x] = ".";
         }
-        else if (c === "o" || c === "?" || c === "b") totalCoins++;
+        else if (c === "o" || c === "?" || c === "b") tc++;
       }
+      return { grid: g2, enemies: en, W: w2, theme: THEMES[d0.theme] || THEMES.day, warps: d0.warps && typeof d0.warps === "object" ? d0.warps : {}, startPt: sp, totalCoins: tc };
+    }
+    function useArea(i) { ca = i; grid = AS[i].grid; enemies = AS[i].enemies; W = AS[i].W; theme = AS[i].theme; warps = AS[i].warps; root.style.background = theme.sky[0]; }
+    function enterArea(i) { AS[ca].grid = grid; AS[ca].enemies = enemies; useArea(i); fx = []; grenades = []; }
+
+    function build() {
+      AS = areasDef.map(function (_, i) { return parseArea(i); });
+      fx = []; coins = 0; frames = 0; totalCoins = 0;
+      AS.forEach(function (a) { totalCoins += a.totalCoins; });
+      startPt = AS[0].startPt; var startArea = 0;
       if (cp) {
-        grid = cp.grid.map(function (r) { return r.slice(); }); coins = cp.coins; frames = cp.frames;
-        enemies = enemies.filter(function (e) { return e.x >= cp.x - TS * 2; });
+        AS.forEach(function (a, i) { if (cp.grids && cp.grids[i]) a.grid = cp.grids[i].map(function (r) { return r.slice(); }); });
+        coins = cp.coins; frames = cp.frames; startArea = AS[cp.area] ? cp.area : 0;
+        AS[startArea].enemies = AS[startArea].enemies.filter(function (e) { return e.x >= cp.x - TS * 2; });
         startPt = { x: cp.x, y: cp.y };
       }
+      useArea(startArea);
       p = { x: startPt.x + 12 - hitW / 2, y: startPt.y + 28 - hitH, w: hitW, h: hitH, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
       inp.hp = false; inp.sk = false;
       state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; stompG = 0; grenades = []; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
       cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
       warp = null;
       if (startPipe && !cp) {
-        var sp0 = parseKey(startPipe); startPipe = null;
-        if (sp0 && tile(sp0.x, sp0.y) === "P") { warp = { ph: "out", t: 0, tx: sp0.x, ty: sp0.y }; p.x = sp0.x * TS + TS / 2 - p.w / 2; p.y = sp0.y * TS - p.h + TS; snapCam(); }
+        var sp0 = parseWK(startPipe); startPipe = null;
+        if (sp0) {
+          var ta = sp0.a == null ? 0 : sp0.a;
+          if (AS[ta] && AS[ta].grid[sp0.y] && AS[ta].grid[sp0.y][sp0.x] === "P") { useArea(ta); warp = { ph: "out", t: 0, tx: sp0.x, ty: sp0.y }; p.x = sp0.x * TS + TS / 2 - p.w / 2; p.y = sp0.y * TS - p.h + TS; snapCam(); }
+        }
       }
     }
 
@@ -509,8 +540,8 @@
       fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h / 2 - 8, t: 0 });
     }
     function setCheckpoint(tx, ty) {
-      var key = tx + "," + ty; if (cpKeys[key]) return; cpKeys[key] = 1;
-      cp = { x: tx * TS + (TS - 24) / 2, y: ty * TS + TS - 28, grid: grid.map(function (r) { return r.slice(); }), coins: coins, frames: frames };
+      var key = ca + ":" + tx + "," + ty; if (cpKeys[key]) return; cpKeys[key] = 1;
+      cp = { area: ca, x: tx * TS + (TS - 24) / 2, y: ty * TS + TS - 28, grids: AS.map(function (a, i) { return (i === ca ? grid : a.grid).map(function (r) { return r.slice(); }); }), coins: coins, frames: frames };
       fx.push({ k: "cp", x: tx * TS + TS / 2, y: ty * TS, t: 0 });
     }
 
@@ -698,12 +729,14 @@
       if (warp.ph === "in") {
         p.y += SPD;
         if (warp.t >= 18) {
-          var w = warp.w, d = parseKey(w.to);
+          var w = warp.w, d = parseWK(w.to);
           if (w.stage) {
             var ok = typeof opts.onWarp === "function" ? opts.onWarp({ stage: w.stage, to: w.to, lives: lives }) : false;
             if (ok === true) { warp.ph = "wait"; paused = true; return; }
             warp.ph = "out"; warp.t = 0;
-          } else if (d && tile(d.x, d.y) === "P") {
+          } else if (d && AS[d.a == null ? ca : d.a] && AS[d.a == null ? ca : d.a].grid[d.y] && AS[d.a == null ? ca : d.a].grid[d.y][d.x] === "P") {
+            var da = d.a == null ? ca : d.a;
+            if (da !== ca) enterArea(da);
             warp.ph = "out"; warp.t = 0; warp.tx = d.x; warp.ty = d.y;
             p.x = d.x * TS + TS / 2 - p.w / 2; p.y = d.y * TS - p.h + TS; snapCam();
           } else { warp.ph = "out"; warp.t = 0; }
@@ -794,7 +827,7 @@
         if (ch === ".") continue;
         var yo = 0, bt = bumpOf(tx, ty);
         if (bt >= 0) yo = -Math.sin(bt / 30 * Math.PI) * 7;
-        drawTile(ctx, ch, tx * TS, ty * TS + yo, TS, theme, { top: !solid(tile(tx, ty - 1)), t: frames, ph: tx, flag: !(ch === "G" && tile(tx, ty - 1) === "G"), cpOn: !!cpKeys[tx + "," + ty] });
+        drawTile(ctx, ch, tx * TS, ty * TS + yo, TS, theme, { top: !solid(tile(tx, ty - 1)), t: frames, ph: tx, flag: !(ch === "G" && tile(tx, ty - 1) === "G"), cpOn: !!cpKeys[ca + ":" + tx + "," + ty] });
       }
       // てき
       grenades.forEach(function (g) { var gx = g.x + g.w / 2, gy = g.y + g.h / 2, fl = g.t > gFuse - 40 && Math.floor(g.t / 4) % 2 === 0; ctx.fillStyle = fl ? "#e5484d" : "#3b5a3a"; ctx.beginPath(); ctx.arc(gx, gy, 6, 0, 7); ctx.fill(); ctx.strokeStyle = "#1c2e1c"; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = "#c9c9c9"; ctx.fillRect(gx - 2, gy - 9, 4, 4); });
@@ -1010,7 +1043,7 @@
       // テスト用
       step: function (n) { for (var i = 0; i < (n || 1); i++) step(); draw(); },
       input: function (o) { Object.keys(o).forEach(function (k) { setKey(k, !!o[k]); }); },
-      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, warp: warp, trailA: trailA, grenades: grenades, stompG: stompG, sleepRing: sleepRing, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
+      get state() { return { player: p, enemies: enemies, coins: coins, total: totalCoins, lives: lives, deaths: deaths, state: state, frames: frames, cam: cam.x, grid: grid, fx: fx, paused: paused, viewW: viewW, scale: scale, result: result, maxLives: maxLives, ghost: ghostT > 0, ghostT: ghostT, abCd: abCd, sMul: sMul, jMul: jMul, ability: abType, hasSkillBtn: !!skillBtn, dashG: dashG, warp: warp, area: ca, trailA: trailA, grenades: grenades, stompG: stompG, sleepRing: sleepRing, slowT: slowT, hitW: hitW, hitH: hitH, hitX: hox, hitY: hoy, blinkT: blinkT, cp: cp ? { x: cp.x, y: cp.y } : null, cpKeys: Object.keys(cpKeys), hip: p.hip, wallLock: p.wallLock, camY: cam.y, viewH: viewH, jVel: jVel }; }
     };
     return api;
   }
