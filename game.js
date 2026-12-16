@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  var TS = 32, ROWS = 12, MINW = 16, MAXW = 300, JUMP_MAX = 40;
+  var TS = 32, ROWS = 12, MAXROWS = 32, MINW = 16, MAXW = 300, JUMP_MAX = 40;
   // ジャンプ力(1〜40)から、ジャンプの初速をきめる。9までは、これまでと同じ。10からは、1レベルごとに、高さが約7pxずつ増える。
   function jumpVel(lv) {
     if (lv <= 9) return 9.6 * (0.8 + 0.04 * lv);
@@ -18,6 +18,7 @@
     { c: "#", n: "じめん" },
     { c: "B", n: "ブロック" },
     { c: "b", n: "コイン入りブロック" },
+    { c: "R", n: "岩ブロック(どうくつ)" },
     { c: "?", n: "はてなブロック" },
     { c: "o", n: "コイン" },
     { c: "^", n: "トゲ" },
@@ -29,7 +30,7 @@
     { c: "P", n: "ワープ土管" },
     { c: "G", n: "ゴール" }
   ];
-  var VALID = ".#Bb?oxx^eSGFfhP12345678";
+  var VALID = ".#Bb?oxx^eSGFfhPR12345678";
 
   var THEMES = {
     day:   { n: "昼",       sky: ["#8fd3ff", "#e6f6ff"], hill: "#9fe3a1", hill2: "#7ccf88", cloud: "#ffffff", hud: "#16324f" },
@@ -69,7 +70,7 @@
     return "なし";
   }
 
-  function solid(ch) { return ch === "#" || ch === "B" || ch === "b" || ch === "?" || ch === "x" || ch === "P"; }
+  function solid(ch) { return ch === "#" || ch === "B" || ch === "b" || ch === "?" || ch === "x" || ch === "P" || ch === "R"; }
   function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
 
   // ワープ先の書き方: "x,y"(同じ空間) または "空間の番号:x,y"
@@ -83,7 +84,7 @@
     if (areas.length > 6) errs.push("空間は、6つまでです");
     var s = 0, g = 0, bad = false, uneven = false;
     function chkRows(rows, isMain) {
-      if (!Array.isArray(rows) || rows.length !== ROWS) { errs.push("高さは" + ROWS + "段にしてください"); return; }
+      if (!Array.isArray(rows) || rows.length < ROWS || rows.length > MAXROWS) { errs.push("高さは" + ROWS + "〜" + MAXROWS + "段にしてください"); return; }
       var w = rows[0] ? String(rows[0]).length : 0;
       if (w < MINW || w > MAXW) errs.push("はばは" + MINW + "〜" + MAXW + "マスにしてください");
       rows.forEach(function (r) {
@@ -263,6 +264,16 @@
       if (o.flag !== false) {
         ctx.fillStyle = "#e5484d"; ctx.beginPath(); ctx.moveTo(18, 3); ctx.lineTo(31, 9); ctx.lineTo(18, 15); ctx.closePath(); ctx.fill();
       }
+    } else if (ch === "R") {
+      ctx.fillStyle = "#4a4855"; ctx.fillRect(0, 0, TS, TS);
+      [[[[0, 0], [15, 0], [11, 11], [0, 15]], "#6d6b7a"], [[[15, 0], [32, 0], [32, 13], [21, 9], [11, 11]], "#5b5967"], [[[0, 15], [11, 11], [21, 9], [32, 13], [32, 32], [0, 32]], "#4a4855"], [[[13, 32], [18, 21], [32, 25], [32, 32]], "#3d3b48"], [[[0, 20], [8, 18], [10, 32], [0, 32]], "#403e4b"]].forEach(function (f) {
+        ctx.fillStyle = f[1]; ctx.beginPath(); f[0].forEach(function (q, i) { i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fill();
+      });
+      ctx.strokeStyle = "#8e8c9c"; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(2, 2); ctx.lineTo(13, 2); ctx.moveTo(17, 2); ctx.lineTo(29, 2); ctx.moveTo(2, 15); ctx.lineTo(10, 12); ctx.stroke();
+      ctx.strokeStyle = "#2b2934"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(11, 11); ctx.lineTo(14, 19); ctx.lineTo(10, 26); ctx.moveTo(21, 9); ctx.lineTo(25, 17); ctx.lineTo(23, 22); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(6, 24, 3, 2); ctx.fillRect(24, 5, 3, 2);
+      if (o.top) { ctx.fillStyle = "#5b9a55"; for (var mi = 0; mi < 6; mi++) { ctx.beginPath(); ctx.arc(3 + mi * 5.6 + (mi % 2) * 1.5, 2.5, 2.6 + (mi % 3) * 0.6, Math.PI, 0); ctx.fill(); } }
+      ctx.strokeStyle = "#2b2934"; ctx.lineWidth = 2; ctx.strokeRect(1, 1, TS - 2, TS - 2);
     } else if (ch === "P") {
       var pg = ctx.createLinearGradient(0, 0, TS, 0); pg.addColorStop(0, "#1f9d4a"); pg.addColorStop(0.5, "#5ee08a"); pg.addColorStop(1, "#17803a");
       ctx.fillStyle = pg; ctx.fillRect(3, 9, TS - 6, TS - 9); ctx.fillRect(0, 0, TS, 11);
@@ -361,7 +372,7 @@
     injectCss();
 
     var theme = THEMES[stage.theme] || THEMES.day;
-    var W = String(stage.rows[0]).length;
+    var W = String(stage.rows[0]).length, HN = stage.rows.length, vis = 0;
     var hero = opts.hero || null, heroImg = null, heroOk = false, heroCol = hero && hero.color || "#2250d8";
     if (hero && hero.img) {
       heroImg = new Image();
@@ -369,7 +380,7 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
-    var areasDef = [{ rows: stage.rows, theme: stage.theme, warps: stage.warps }].concat((Array.isArray(stage.areas) ? stage.areas : []).map(function (a) { return { rows: a.rows, theme: a.theme, warps: a.warps }; }));
+    var areasDef = [{ rows: stage.rows, theme: stage.theme, warps: stage.warps, vision: stage.vision }].concat((Array.isArray(stage.areas) ? stage.areas : []).map(function (a) { return { rows: a.rows, theme: a.theme, warps: a.warps, vision: a.vision }; }));
     var AS = [], ca = 0;
     var warps = {}, warp = null, warpCool = 0;
     function nzIns(q) {
@@ -379,10 +390,10 @@
       if (o2.t + o2.b > TS - 6) { var ky = (TS - 6) / (o2.t + o2.b); o2.t = Math.floor(o2.t * ky); o2.b = Math.floor(o2.b * ky); }
       return o2;
     }
-    var TD = { ground: nzIns(), block: nzIns(), coinblock: nzIns(), qblock: nzIns(), usedblock: nzIns(), pipe: nzIns(), coin: nzIns(), spike: nzIns({ l: 5, r: 5, t: 16, b: 0 }), goal: nzIns(), flag: nzIns() };
+    var TD = { ground: nzIns(), block: nzIns(), rock: nzIns(), coinblock: nzIns(), qblock: nzIns(), usedblock: nzIns(), pipe: nzIns(), coin: nzIns(), spike: nzIns({ l: 5, r: 5, t: 16, b: 0 }), goal: nzIns(), flag: nzIns() };
     var THs = opts.tileHit && typeof opts.tileHit === "object" ? opts.tileHit : {};
     Object.keys(TD).forEach(function (k) { if (THs[k] && typeof THs[k] === "object") TD[k] = nzIns(THs[k]); });
-    var CHK = { "#": "ground", B: "block", b: "coinblock", "?": "qblock", x: "usedblock", P: "pipe", o: "coin", "^": "spike", G: "goal", F: "flag" };
+    var CHK = { "#": "ground", R: "rock", B: "block", b: "coinblock", "?": "qblock", x: "usedblock", P: "pipe", o: "coin", "^": "spike", G: "goal", F: "flag" };
     var enemyDefs = stage.enemies && typeof stage.enemies === "object" ? stage.enemies : {}, enemyImgs = {};
     Object.keys(enemyDefs).forEach(function (dg) {
       var df = enemyDefs[dg];
@@ -431,7 +442,7 @@
 
     function parseArea(i) {
       var d0 = areasDef[i], g2 = d0.rows.map(function (r) { return String(r).split(""); }), w2 = g2[0].length, en = [], sp = null, tc = 0;
-      for (var y = 0; y < ROWS; y++) for (var x = 0; x < w2; x++) {
+      for (var y = 0; y < g2.length; y++) for (var x = 0; x < w2; x++) {
         var c = g2[y][x];
         if (c === "S") { if (i === 0) sp = { x: x * TS + (TS - 24) / 2, y: y * TS + TS - 28 }; g2[y][x] = "."; }
         else if (c === "e" || c === "f" || c === "h" || (c >= "1" && c <= "8")) {
@@ -443,9 +454,9 @@
         }
         else if (c === "o" || c === "?" || c === "b") tc++;
       }
-      return { grid: g2, enemies: en, W: w2, theme: THEMES[d0.theme] || THEMES.day, warps: d0.warps && typeof d0.warps === "object" ? d0.warps : {}, startPt: sp, totalCoins: tc };
+      return { grid: g2, enemies: en, W: w2, H: g2.length, vision: clamp(Math.round(d0.vision || 0), 0, 14), theme: THEMES[d0.theme] || THEMES.day, warps: d0.warps && typeof d0.warps === "object" ? d0.warps : {}, startPt: sp, totalCoins: tc };
     }
-    function useArea(i) { ca = i; grid = AS[i].grid; enemies = AS[i].enemies; W = AS[i].W; theme = AS[i].theme; warps = AS[i].warps; root.style.background = theme.sky[0]; }
+    function useArea(i) { ca = i; grid = AS[i].grid; enemies = AS[i].enemies; W = AS[i].W; HN = AS[i].H; vis = AS[i].vision; theme = AS[i].theme; warps = AS[i].warps; root.style.background = theme.sky[0]; }
     function enterArea(i) { AS[ca].grid = grid; AS[ca].enemies = enemies; useArea(i); fx = []; grenades = []; }
 
     function build() {
@@ -463,7 +474,7 @@
       p = { x: startPt.x + 12 - hitW / 2, y: startPt.y + 28 - hitH, w: hitW, h: hitH, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, jbuf: 0, jumping: false, hip: 0, hipT: 0, wallDir: 0, wallCo: 0, lastKick: 0, wallLock: 0 };
       inp.hp = false; inp.sk = false;
       state = "play"; deadT = 0; clearT = 0; ghostT = 0; abCd = 0; blinkT = 0; stompG = 0; grenades = []; trailA = 0; slowT = 0; dashG = 0; dashDir = 0;
-      cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: Math.min(0, ROWS * TS - viewH) };
+      cam = { x: clamp(p.x - viewW * 0.3, 0, Math.max(0, W * TS - viewW)), y: camTgtY() };
       warp = null;
       if (startPipe && !cp) {
         var sp0 = parseWK(startPipe); startPipe = null;
@@ -476,7 +487,7 @@
 
     function tile(tx, ty) {
       if (tx < 0 || tx >= W) return "#";
-      if (ty < 0 || ty >= ROWS) return ".";
+      if (ty < 0 || ty >= HN) return ".";
       return grid[ty][tx];
     }
 
@@ -576,7 +587,7 @@
         var by = Math.floor((p.y + p.h + 1) / TS), l = Math.floor(p.x / TS), r = Math.floor((p.x + p.w - 1) / TS);
         for (var tx = l; tx <= r; tx++) {
           var ch = tile(tx, by);
-          if ((ch === "?" || ch === "b") && by >= 0 && by < ROWS) { grid[by][tx] = "x"; gainCoin(tx * TS + TS / 2, (by + 1) * TS + 2, 1); }
+          if ((ch === "?" || ch === "b") && by >= 0 && by < HN) { grid[by][tx] = "x"; gainCoin(tx * TS + TS / 2, (by + 1) * TS + 2, 1); }
         }
       }
     }
@@ -638,7 +649,7 @@
       if (p.hip === 2 && p.ground) hipImpact(true);
       if (p.x < 0) p.x = 0;
       if (p.x > W * TS - p.w) p.x = W * TS - p.w;
-      if (p.y > ROWS * TS + 40) { die(); return; }
+      if (p.y > HN * TS + 40) { die(); return; }
 
       // コインを引き寄せる
       if (abType === "magnet") {
@@ -675,8 +686,8 @@
           if (solid(tile(Math.floor(lead / TS), Math.floor((e.y + e.h / 2) / TS)))) e.vx = -e.vx;
           else e.x = nx;
           if (Math.abs(e.x - e.ox) > TS * 4) e.vx = -Math.sign(e.x - e.ox) * Math.abs(e.vx);
-          var fcx = Math.floor((e.x + e.w / 2) / TS), fr = Math.floor((e.by + e.h / 2) / TS), lo = 0, hi = ROWS * TS, fy;
-          for (fy = fr; fy < ROWS; fy++) if (solid(tile(fcx, fy))) { hi = fy * TS; break; }
+          var fcx = Math.floor((e.x + e.w / 2) / TS), fr = Math.floor((e.by + e.h / 2) / TS), lo = 0, hi = HN * TS, fy;
+          for (fy = fr; fy < HN; fy++) if (solid(tile(fcx, fy))) { hi = fy * TS; break; }
           for (fy = fr; fy >= 0; fy--) if (solid(tile(fcx, fy))) { lo = (fy + 1) * TS; break; }
           e.y = clamp(e.by + Math.sin(frames * em / 18 + e.ph) * 12, lo, Math.max(lo, hi - e.h)); e.vy = 0;
         } else {
@@ -691,7 +702,7 @@
           e.ground = false;
           e.y += e.vy; resolveY(e, false);
         }
-        if (e.y > ROWS * TS + 100) { enemies.splice(i, 1); continue; }
+        if (e.y > HN * TS + 100) { enemies.splice(i, 1); continue; }
       }
       var vy0 = p.vy, hip0 = p.hip, stomped = 0, hipDone = false, hurt = false;
       if (state === "play" && ghostT <= 0) {
@@ -719,9 +730,10 @@
       warp = { ph: "in", t: 0, tx: tx, ty: ty, w: warps[tx + "," + ty] };
       p.vx = 0; p.vy = 0; p.x = tx * TS + TS / 2 - p.w / 2; p.hip = 0;
     }
+    function camTgtY() { var Hh = HN * TS; if (Hh <= viewH) return Hh - viewH; return clamp(p.y + p.h / 2 - viewH * 0.6, 0, Hh - viewH); }
     function snapCam() {
       cam.x = clamp(p.x + p.w / 2 - viewW * 0.4, 0, Math.max(0, W * TS - viewW));
-      var baseY = Math.min(0, ROWS * TS - viewH); cam.y = Math.min(baseY, p.y - 60);
+      cam.y = camTgtY();
     }
     function stepWarp() {
       warp.t++;
@@ -754,7 +766,7 @@
         g.ground = false; g.y += g.vy; resolveY(g, false);
         g.gt = g.ground ? 3 : g.gt - 1;
         if (g.gt > 0) g.vx = Math.abs(g.vx) < 0.12 ? 0 : g.vx - Math.sign(g.vx) * 0.12;
-        if (g.y > ROWS * TS + 100) { grenades.splice(i, 1); continue; }
+        if (g.y > HN * TS + 100) { grenades.splice(i, 1); continue; }
         if (g.t >= gFuse) {
           var gx = g.x + g.w / 2, gy = g.y + g.h / 2;
           grenades.splice(i, 1); shake = 10;
@@ -789,7 +801,7 @@
       var target = clamp(p.x + p.w / 2 - viewW * 0.4, 0, Math.max(0, W * TS - viewW));
       cam.x += (target - cam.x) * 0.18;
       if (Math.abs(target - cam.x) < 0.2) cam.x = target;
-      var baseY = Math.min(0, ROWS * TS - viewH), tgtY = Math.min(baseY, p.y - 60);
+      var tgtY = camTgtY();
       cam.y += (tgtY - cam.y) * (tgtY < cam.y ? 0.4 : 0.14);
       if (Math.abs(tgtY - cam.y) < 0.2) cam.y = tgtY;
       if (shake > 0) shake--;
@@ -799,7 +811,7 @@
     function fmt(sec) { sec = Math.floor(sec); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
 
     function draw() {
-      var H = ROWS * TS, y0 = Math.max(0, viewH - H);
+      var H = HN * TS, y0 = Math.max(0, viewH - H);
       ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
       var g = ctx.createLinearGradient(0, 0, 0, viewH); g.addColorStop(0, theme.sky[0]); g.addColorStop(1, theme.sky[1]);
       ctx.fillStyle = g; ctx.fillRect(0, 0, viewW + 2, viewH + 2);
@@ -822,7 +834,7 @@
       ctx.save(); ctx.translate(-Math.round(cam.x), 0);
       var x0 = Math.floor(cam.x / TS), x1 = Math.min(W - 1, x0 + Math.ceil(viewW / TS) + 1);
       var bumpOf = function (tx, ty) { for (var q = 0; q < fx.length; q++) if (fx[q].k === "bump" && fx[q].x === tx && fx[q].y === ty) return fx[q].t; return -1; };
-      for (var ty = 0; ty < ROWS; ty++) for (var tx = x0; tx <= x1; tx++) {
+      for (var ty = Math.max(0, Math.floor(cam.y / TS)), ty1 = Math.min(HN, Math.ceil((cam.y + viewH) / TS) + 1); ty < ty1; ty++) for (var tx = x0; tx <= x1; tx++) {
         var ch = grid[ty][tx];
         if (ch === ".") continue;
         var yo = 0, bt = bumpOf(tx, ty);
@@ -878,6 +890,12 @@
       });
       ctx.restore();
       ctx.restore();
+      if (vis > 0) {
+        var vsx = p.x + p.w / 2 - Math.round(cam.x), vsy = p.y + p.h / 2 - cam.y, vR = vis * TS * (1 + 0.015 * Math.sin(frames / 7));
+        var vg = ctx.createRadialGradient(vsx, vsy, vR * 0.5, vsx, vsy, vR);
+        vg.addColorStop(0, "rgba(0,0,10,0)"); vg.addColorStop(0.6, "rgba(0,0,10,.35)"); vg.addColorStop(1, "rgba(0,0,10,.97)");
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW + 2, viewH + 2);
+      }
       // HUD
       ctx.fillStyle = theme.hud; ctx.font = "800 15px system-ui,-apple-system,sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
       var hudX = 20 + safeL / scale;
@@ -925,7 +943,7 @@
       var cw = Math.round(aw), ch = Math.round(ah);
       cv.style.width = cw + "px"; cv.style.height = ch + "px";
       cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
-      if (cam && p) { cam.x = clamp(cam.x, 0, Math.max(0, W * TS - viewW)); cam.y = Math.min(cam.y, Math.min(0, ROWS * TS - viewH)); }
+      if (cam && p) { cam.x = clamp(cam.x, 0, Math.max(0, W * TS - viewW)); cam.y = clamp(cam.y, Math.min(0, HN * TS - viewH), Math.max(0, HN * TS - viewH)); }
     }
 
     /* ---------- 画面の上にのせるもの ---------- */
@@ -1048,5 +1066,5 @@
     return api;
   }
 
-  window.ManabiGame = { JUMP_MAX: JUMP_MAX, jumpVel: jumpVel, ABILITIES: ABILITIES, abilityText: abilityText, STAT_MAX: 9, TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, validate: validate, sample: sample, drawTile: drawTile, play: play };
+  window.ManabiGame = { JUMP_MAX: JUMP_MAX, jumpVel: jumpVel, ABILITIES: ABILITIES, abilityText: abilityText, STAT_MAX: 9, TS: TS, ROWS: ROWS, MINW: MINW, MAXW: MAXW, TILES: TILES, THEMES: THEMES, MAXROWS: MAXROWS, validate: validate, sample: sample, drawTile: drawTile, play: play };
 })();
