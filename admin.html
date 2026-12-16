@@ -586,7 +586,7 @@ function frEdit(t,list){
     }
   })
 }
-const GT_LIST=[["ground","#","じめん"],["block","B","ブロック"],["coinblock","b","コイン入りブロック"],["qblock","?","はてなブロック"],["usedblock","x","つかいおわったブロック"],["pipe","P","ワープ土管"],["coin","o","コイン"],["spike","^","トゲ"],["goal","G","ゴール"],["flag","F","中間ポイントの旗"]];
+const GT_LIST=[["ground","#","じめん"],["block","B","ブロック"],["rock","R","岩ブロック(どうくつ)"],["coinblock","b","コイン入りブロック"],["qblock","?","はてなブロック"],["usedblock","x","つかいおわったブロック"],["pipe","P","ワープ土管"],["coin","o","コイン"],["spike","^","トゲ"],["goal","G","ゴール"],["flag","F","中間ポイントの旗"]];
 const GT_DEF={spike:{l:5,r:5,t:16,b:0}};
 async function gmTiles(){
   const GG=window.ManabiGame;if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
@@ -630,7 +630,7 @@ async function gmTiles(){
     await S(()=>c.from("game_tile_hit").upsert({key:"all",hit:hit,updated_at:new Date().toISOString()}).select("key"),"保存しました")&&gmTiles()};
   d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};
 }
-const GM_SOL=ch=>"#Bb?x".includes(ch);
+const GM_SOL=ch=>"#Bb?xPR".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
   if(GMV==="enemies"){await gmEnemies();return}
@@ -656,7 +656,7 @@ C.game=async()=>{
 async function gmEdit(row,all){
   const GG=window.ManabiGame;
   if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
-  const CELL=28,NR=GG.ROWS;
+  const CELL=28;let NR=GG.ROWS;
   let lib=[],chs=[];try{const[le,lc]=await Promise.all([c.from("game_enemies").select("*").order("sort"),c.from("game_chars").select("*").order("sort")]);lib=le.error?[]:(le.data||[]);chs=lc.error?[]:(lc.data||[])}catch{}
   const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y,kind:lb.kind}:{id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind}})}
   const imgs={},loadImg=pth=>{if(!pth)return null;if(!imgs[pth]){const im=new Image;im.onload=()=>{draw(),palImgs()},im.src=st(pth),imgs[pth]=im}return imgs[pth]};
@@ -671,8 +671,8 @@ async function gmEdit(row,all){
   const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{},hitW:z.hit_w,hitH:z.hit_h,hitX:z.hit_x,hitY:z.hit_y}:null};
   const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
-  const AR=[{rows,theme,warps:JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}))}];
-  (row&&row.data&&Array.isArray(row.data.areas)?row.data.areas:[]).forEach(z=>AR.push({rows:z.rows.map(s=>s.split("")),theme:z.theme||"day",warps:JSON.parse(JSON.stringify(z.warps||{}))}));
+  const AR=[{rows,theme,vision:+(row&&row.data&&row.data.vision)||0,warps:JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}))}];
+  (row&&row.data&&Array.isArray(row.data.areas)?row.data.areas:[]).forEach(z=>AR.push({rows:z.rows.map(s=>s.split("")),theme:z.theme||"day",vision:+z.vision||0,warps:JSON.parse(JSON.stringify(z.warps||{}))}));
   let ai=0,warps=AR[0].warps;
   const sv=()=>{AR[ai].rows=rows;AR[ai].theme=theme;AR[ai].warps=warps};
   const parseTo=(t,own)=>{const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(t||"");return m?{a:m[1]==null?own:+m[1],x:+m[2],y:+m[3]}:{a:own,x:-1,y:-1}};
@@ -690,6 +690,8 @@ async function gmEdit(row,all){
 <label class="small">並び順(小さい順に出ます)<input class="in" id="geSort" type="number" value="${row?row.sort:nextSort}"></label>
 <label class="small">背景<select class="in" id="geTheme">${Object.keys(GG.THEMES).map(k=>`<option value="${k}"${k===theme?" selected":""}>${GG.THEMES[k].n}</option>`).join("")}</select></label>
 <label class="small">はば(${GG.MINW}〜${GG.MAXW}マス)<span class="row" style="gap:6px"><input class="in" id="geW" type="number" min="${GG.MINW}" max="${GG.MAXW}" value="${rows[0].length}"><button class="btn sm" id="geWset">変える</button></span></label>
+<label class="small">たかさ(${GG.ROWS}〜${GG.MAXROWS}段。上にふやします)<span class="row" style="gap:6px"><input class="in" id="geH" type="number" min="${GG.ROWS}" max="${GG.MAXROWS}" value="${rows.length}"><button class="btn sm" id="geHset">変える</button></span></label>
+<label class="small">見える範囲(マス。0=ぜんぶ見える。どうくつの暗やみ)<input class="in" id="geVis" type="number" min="0" max="14" value="${(row&&row.data&&+row.data.vision)||0}"></label>
 <label class="small">テストプレイで使うキャラ<select class="in" id="geHero">${heroOpts}</select></label></div>
 <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="gePub"${row&&row.published?" checked":""}> 公開する(アプリの「ゲーム」に出します)</label></div>
 <div class="card" style="margin-top:10px;padding:12px"><div id="geAreas" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div id="gePal" class="row" style="gap:6px;flex-wrap:wrap"></div>
@@ -699,7 +701,7 @@ async function gmEdit(row,all){
 <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="geUndo">ひとつもどす</button><button class="btn" id="geGround">地面をひく</button><button class="btn" id="geClear">ぜんぶ消す</button><button class="btn" id="geWarpTool" title="土管を置いてから、これを押して、土管をクリックします">ワープ先を決める</button><span class="grow"></span><button class="btn" id="geTest">テストプレイ</button><button class="btn pri" id="geSave">保存</button></div></div><div class="card" style="margin-top:10px;padding:12px"><b>ワープ土管</b><p class="small mut" style="margin:6px 0">土管(パレットの「ワープ土管」)を置いて、「ワープ先を決める」を押し、土管をクリックします。遊ぶ人は、土管の上で「した」(ドロップ)を押すと、ワープします。同じステージの土管や、ほかのステージの土管に行けます。</p><div id="geWarpList" class="small"></div></div>`);
   const cv=d("#geCv"),gx=cv.getContext("2d");
   const draw=()=>{
-    const w=W(),th=GG.THEMES[theme]||GG.THEMES.day,EM=eMap(),HI=heroImgEl();cv.width=w*CELL;cv.height=NR*CELL;
+    const w=W(),th=GG.THEMES[theme]||GG.THEMES.day,EM=eMap(),HI=heroImgEl();NR=rows.length;{const hh=d("#geH");hh&&document.activeElement!==hh&&(hh.value=rows.length)}cv.width=w*CELL;cv.height=NR*CELL;
     const gr=gx.createLinearGradient(0,0,0,cv.height);gr.addColorStop(0,th.sky[0]);gr.addColorStop(1,th.sky[1]);gx.fillStyle=gr;gx.fillRect(0,0,cv.width,cv.height);
     gx.strokeStyle="rgba(0,0,0,.09)";gx.lineWidth=1;
     for(let i=0;i<=w;i++){gx.beginPath();gx.moveTo(i*CELL+.5,0);gx.lineTo(i*CELL+.5,cv.height);gx.stroke()}
@@ -728,9 +730,9 @@ async function gmEdit(row,all){
   const renderWarps=()=>{sv();const bx=d("#geWarpList");if(!bx)return;const items=[];AR.forEach((ar,a)=>{Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number);if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P"))return;const w=ar.warps[k];let dst;if(w.stage)dst=(((all||[]).find(z=>z.id===w.stage)||{}).name||"(見つかりません)")+" の土管 ("+w.to+")";else{const dd=parseTo(w.to,a);dst=aname(dd.a)+" の土管 "+plab(dd.x,dd.y,dd.a)}items.push(`<div class="row" style="gap:8px;align-items:center;margin:4px 0"><span>${o(aname(a))} の土管 <b>${plab(m[0],m[1],a)}</b> (${m[0]+1}マス目) → ${o(dst)}</span><button class="btn sm" data-wdel="${a}|${k}">やめる</button></div>`)})});bx.innerHTML=items.length?items.join(""):'<span class="mut">ワープは、まだ決めていません</span>'};
   d("#geWarpList").onclick=e=>{const b=e.target.closest("[data-wdel]");if(b){const pr=b.dataset.wdel.split("|");AR[+pr[0]]&&delete AR[+pr[0]].warps[pr[1]];warps=AR[ai].warps;renderWarps();draw()}};
   d("#geWarpTool").onclick=()=>{tool="W";[...pal.querySelectorAll("button")].forEach(z=>z.classList.remove("pri"));hint()};
-  const loadAr=i=>{ai=i;rows=AR[i].rows;theme=AR[i].theme;warps=AR[i].warps;hist=[];d("#geTheme").value=theme;d("#geW").value=W();renderAreas();renderWarps();draw()};
+  const loadAr=i=>{ai=i;rows=AR[i].rows;theme=AR[i].theme;warps=AR[i].warps;hist=[];d("#geTheme").value=theme;d("#geW").value=W();d("#geH").value=rows.length;d("#geVis").value=AR[i].vision||0;renderAreas();renderWarps();draw()};
   const useAr=i=>{sv();loadAr(i)};
-  const newArea=thm=>{const w=30,rs=Array.from({length:NR},(_,y)=>Array(w).fill(y>=NR-2?"#":"."));AR.push({rows:rs,theme:thm||"day",warps:{}});return AR.length-1};
+  const newArea=thm=>{const w=30,rs=Array.from({length:GG.ROWS},(_,y)=>Array(w).fill(y>=GG.ROWS-2?"#":"."));AR.push({rows:rs,theme:thm||"day",warps:{},vision:0});return AR.length-1};
   const renderAreas=()=>{sv();const bx=d("#geAreas");if(!bx)return;bx.innerHTML=AR.map((z,i)=>`<button class="btn${i===ai?" pri":""}" data-ar="${i}">${o(aname(i))}</button>`).join("")+(AR.length<7?'<button class="btn" id="geArAdd" title="からの空間を、ふやします(土管でつなぎます)">+ 空間をふやす</button>':"")+(ai>0?'<button class="btn bad" id="geArDel">この空間を消す</button>':"")};
   d("#geAreas").onclick=e=>{const b=e.target.closest("[data-ar]");if(b){useAr(+b.dataset.ar);return}if(e.target.id==="geArAdd"){sv();const n2=newArea("day");loadAr(n2);return}if(e.target.id==="geArDel"){const k=ai;L("この空間を消します。この空間へのワープも、なくなります。よろしいですか?",()=>{sv();AR.splice(k,1);AR.forEach(ar=>{Object.keys(ar.warps).forEach(key=>{const w=ar.warps[key];if(w.stage)return;const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(w.to||"");if(!m||m[1]==null)return;const t2=+m[1];if(t2===k)delete ar.warps[key];else if(t2>k)w.to=(t2-1)+":"+m[2]+","+m[3]})});loadAr(Math.max(0,k-1))},"消す")}};
   function warpDlg(x,y){
@@ -757,12 +759,14 @@ async function gmEdit(row,all){
       Q("[data-del]").onclick=()=>{delete warps[key];_();renderWarps();draw()};
       Q("[data-y]").onclick=()=>{const kd=(n.querySelector('input[name="wk"]:checked')||{}).value;
         if(kd==="same"){const to=Q("#wsame").value;if(!to){v("ワープ先を選んでください");return}warps[key]={to:to};if(Q("#wback").checked){const dd=parseTo(to,ai);AR[dd.a].warps[dd.x+","+dd.y]={to:(dd.a===ai?"":ai+":")+key}}}
-        else if(kd==="new"){sv();const thm=Q("#wnewtheme").value,ni=newArea(thm),py=NR-3;AR[ni].rows[py][3]="P";warps[key]={to:ni+":3,"+py};AR[ni].warps["3,"+py]={to:ai+":"+key};_();loadAr(ni);v("あたらしい空間を作りました。ここを、自由に作ってください");return}
+        else if(kd==="new"){sv();const thm=Q("#wnewtheme").value,ni=newArea(thm),py=GG.ROWS-3;AR[ni].rows[py][3]="P";warps[key]={to:ni+":3,"+py};AR[ni].warps["3,"+py]={to:ai+":"+key};_();loadAr(ni);v("あたらしい空間を作りました。ここを、自由に作ってください");return}
         else if(kd==="other"){const sid=Q("#wstg").value,to=Q("#wpipe").value;if(!sid||!to){v("ワープ先を選んでください");return}warps[key]={stage:sid,to:to}}
         else{v("ワープ先を選んでください");return}
         _();renderWarps();draw()}
     })
   }
+  d("#geVis").oninput=()=>{AR[ai].vision=Math.max(0,Math.min(14,Math.round(+d("#geVis").value||0)))};
+  d("#geHset").onclick=()=>{const n=Math.min(GG.MAXROWS,Math.max(GG.ROWS,Math.round(+d("#geH").value)||GG.ROWS));d("#geH").value=n;if(n===rows.length)return;const apply=()=>{snap();const w2=rows[0].length,old0=rows.length;if(n>rows.length){while(rows.length<n)rows.unshift(Array(w2).fill("."))}else{while(rows.length>n)rows.shift()}const dy=rows.length-old0;if(dy){sv();const nw={};Object.keys(AR[ai].warps).forEach(k=>{const m=k.split(",").map(Number);m[1]+dy>=0&&(nw[m[0]+","+(m[1]+dy)]=AR[ai].warps[k])});AR[ai].warps=nw;warps=nw;AR.forEach((ar,a0)=>{Object.keys(ar.warps).forEach(k=>{const w=ar.warps[k];if(w.stage)return;const dd=parseTo(w.to,a0);if(dd.a!==ai)return;if(dd.y+dy<0){delete ar.warps[k];return}w.to=(a0===ai?"":ai+":")+dd.x+","+(dd.y+dy)})});warps=AR[ai].warps;renderWarps();v("たかさを変えました。この空間の土管の位置が、ずれた分は、自動でなおしました(ほかのステージから、この土管へのワープは、見なおしてください)")}draw()};if(n<rows.length){const rm=rows.length-n;if(rows.slice(0,rm).some(r=>r.some(c=>c!=="."))){L("上の"+rm+"段を、けずります。そこに置いたものも、なくなります。よろしいですか?",apply,"けずる");return}}apply()};
   renderAreas();renderWarps();
   const setW=n=>{n=Math.max(GG.MINW,Math.min(GG.MAXW,parseInt(n,10)||W()));snap();const w=W();
     if(n>w)rows.forEach((r,y)=>{const pad=(y>=NR-2&&r[w-1]==="#")?"#":".";for(let i=w;i<n;i++)r.push(pad)});else rows=rows.map(r=>r.slice(0,n));
@@ -775,8 +779,8 @@ async function gmEdit(row,all){
   d("#geBack").onclick=()=>C.game();
   const stage=()=>{sv();const usedAll=new Set(AR.map(ar=>ar.rows.map(r=>r.join("")).join("")).join("").match(/[1-8]/g)||[]),en={};usedAll.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});
     const prune=(ar,a0)=>{const wp={};Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number),w=ar.warps[k];if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const dd=parseTo(w.to,a0),tr=AR[dd.a];tr&&tr.rows[dd.y]&&tr.rows[dd.y][dd.x]==="P"&&(wp[k]=w)});return wp};
-    const out={rows:AR[0].rows.map(r=>r.join("")),theme:AR[0].theme,enemies:en},w0=prune(AR[0],0);Object.keys(w0).length&&(out.warps=w0);
-    if(AR.length>1)out.areas=AR.slice(1).map((ar,i)=>{const o2={rows:ar.rows.map(r=>r.join("")),theme:ar.theme},wp=prune(ar,i+1);Object.keys(wp).length&&(o2.warps=wp);return o2});
+    const out={rows:AR[0].rows.map(r=>r.join("")),theme:AR[0].theme,enemies:en},w0=prune(AR[0],0);AR[0].vision>0&&(out.vision=AR[0].vision);Object.keys(w0).length&&(out.warps=w0);
+    if(AR.length>1)out.areas=AR.slice(1).map((ar,i)=>{const o2={rows:ar.rows.map(r=>r.join("")),theme:ar.theme},wp=prune(ar,i+1);ar.vision>0&&(o2.vision=ar.vision);Object.keys(wp).length&&(o2.warps=wp);return o2});
     return out};
   d("#geTest").onclick=async()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();let th={};try{const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();r&&r.data&&r.data.hit&&(th=r.data.hit)}catch{}GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,tileHit:th,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
   d("#geSave").onclick=async()=>{
