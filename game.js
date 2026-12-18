@@ -348,6 +348,7 @@
       ".mg-stick{position:relative;flex:0 0 auto;width:clamp(104px,30vw,132px);height:clamp(104px,30vw,132px);border-radius:50%;background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.5);touch-action:none;-webkit-tap-highlight-color:transparent}" +
       ".mg-knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;background:rgba(255,255,255,.6);border:2px solid #fff;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.25)}" +
       ".mg-land .mg-stick{width:clamp(92px,38vh,126px);height:clamp(92px,38vh,126px)}" +
+      ".mg-snd{position:absolute;top:8px;right:calc(62px + env(safe-area-inset-right,0px));width:44px;height:44px;border-radius:50%;border:0;background:rgba(15,22,40,.55);color:#fff;display:grid;place-items:center;cursor:pointer;z-index:5}.mg-snd .mg-snd-x{display:none}.mg-snd.off .mg-snd-x{display:block}.mg-snd.off .mg-snd-w{display:none}.mg-vol{display:grid;gap:8px;margin:6px 0 10px;text-align:left;font-size:13px}.mg-vol label{display:flex;align-items:center;gap:8px;justify-content:space-between}.mg-vol input{flex:1;max-width:60%}" +
       ".mg-probe{position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}" +
       ".mg-land .mg-ctl{padding-left:calc(22px + env(safe-area-inset-left,0px));padding-right:calc(22px + env(safe-area-inset-right,0px))}" +
       ".mg-land .mg-b{width:clamp(44px,17vh,62px);height:clamp(44px,17vh,62px)}" +
@@ -365,6 +366,133 @@
     return '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
   };
 
+  /* ---------- おと(BGM・効果音)---------- */
+  var AUD = (function () {
+    var EVENTS = [
+      { k: "start", n: "ステージのはじまり", g: "ゲーム" }, { k: "jump", n: "ジャンプ", g: "ゲーム" }, { k: "coin", n: "コインをとる", g: "ゲーム" },
+      { k: "stomp", n: "てきをふむ", g: "ゲーム" }, { k: "hurt", n: "やられる(ミス)", g: "ゲーム" }, { k: "bump", n: "ブロックをたたく", g: "ゲーム" },
+      { k: "hip", n: "ヒップドロップで着地", g: "ゲーム" }, { k: "warp", n: "ワープ土管に入る", g: "ゲーム" }, { k: "checkpoint", n: "中間ポイントにふれる", g: "ゲーム" },
+      { k: "clear", n: "ステージクリア", g: "ゲーム" }, { k: "gameover", n: "ゲームオーバー", g: "ゲーム" },
+      { k: "skill_ghost", n: "個性: とうめい", g: "個性" }, { k: "skill_invincible", n: "個性: 無敵", g: "個性" }, { k: "skill_slow", n: "個性: 遅延", g: "個性" },
+      { k: "skill_sleep", n: "個性: 睡眠", g: "個性" }, { k: "skill_approach", n: "個性: 接近", g: "個性" }, { k: "skill_grenade", n: "個性: 手りゅう弾を投げる", g: "個性" },
+      { k: "boom", n: "手りゅう弾の爆発", g: "個性" }, { k: "dash_max", n: "ダッシュのゲージが満タン", g: "個性" },
+      { k: "gacha_pull", n: "ガチャ: オーブをひっぱる", g: "ガチャ" }, { k: "gacha_shot", n: "ガチャ: オーブを放つ", g: "ガチャ" }, { k: "gacha_spin", n: "ガチャ: 回転", g: "ガチャ" },
+      { k: "gacha_drop", n: "ガチャ: 卵が出る", g: "ガチャ" }, { k: "gacha_crack", n: "ガチャ: 卵がわれる", g: "ガチャ" }, { k: "gacha_reveal", n: "ガチャ: キャラ登場(ふつう)", g: "ガチャ" },
+      { k: "gacha_reveal2", n: "ガチャ: キャラ登場(高い段階)", g: "ガチャ" }, { k: "gacha_reveal3", n: "ガチャ: キャラ登場(最高の段階)", g: "ガチャ" },
+      { k: "gacha_promo", n: "ガチャ: 昇格・逆転", g: "ガチャ" }, { k: "gacha_again", n: "ガチャ: もう一回(巻きもどし)", g: "ガチャ" }, { k: "gacha_shout", n: "ガチャ: ナイスショット", g: "ガチャ" }
+    ];
+    var BGM_EVENTS = [{ k: "bgm_gacha", n: "ガチャ画面のBGM", g: "ガチャ" }];
+    var cfg = { sounds: {}, map: {}, urlOf: function (p) { return p; }, loaded: 0 };
+    var ctx = null, seG = null, bgG = null, bufCache = {}, bufOrder = [], voices = 0, lastAt = {}, cur = null, pending = null, prevBgm = null, preview = null, duckOn = false;
+    function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+    var st = { mute: lsGet("manabi.audio.mute", "0") === "1", bgm: +lsGet("manabi.audio.bgm", "0.7"), se: +lsGet("manabi.audio.se", "0.9") };
+    if (!(st.bgm >= 0 && st.bgm <= 1)) st.bgm = 0.7; if (!(st.se >= 0 && st.se <= 1)) st.se = 0.9;
+    function ensure() {
+      if (ctx) return ctx;
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      try { ctx = new AC(); seG = ctx.createGain(); bgG = ctx.createGain(); seG.connect(ctx.destination); bgG.connect(ctx.destination); applyVol(); } catch (e) { ctx = null; }
+      return ctx;
+    }
+    function bgScale() { return (st.mute ? 0 : 1) * st.bgm * (duckOn ? 0.35 : 1); }
+    function applyVol() {
+      if (ctx) { seG.gain.value = st.mute ? 0 : st.se; bgG.gain.value = bgScale(); }
+      [cur, preview].forEach(function (t) { if (t && t.plain && t.a) t.a.volume = Math.max(0, Math.min(1, level(t) * bgScale())); });
+    }
+    function level(t) { return t.snd && t.snd.vol >= 0 ? +t.snd.vol : 1; }
+    function unlock() {
+      var c = ensure(); if (c && c.state === "suspended") { try { c.resume(); } catch (e) { } }
+      if (pending) { var p = pending; pending = null; try { var pr = p.a.play(); pr && pr.catch && pr.catch(function () { }); } catch (e) { } }
+    }
+    ["pointerdown", "touchend", "keydown", "click"].forEach(function (ev) { window.addEventListener(ev, unlock, { passive: true, capture: true }); });
+    function loadBuf(snd) {
+      if (bufCache[snd.id]) return bufCache[snd.id];
+      var c = ensure(); if (!c) return Promise.resolve(null);
+      var p = fetch(cfg.urlOf(snd.path)).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (ab) {
+        return new Promise(function (ok, ng) { var r = c.decodeAudioData(ab, ok, ng); if (r && r.then) r.then(ok, ng); });
+      }).catch(function () { delete bufCache[snd.id]; return null; });
+      bufCache[snd.id] = p; bufOrder.push(snd.id); if (bufOrder.length > 32) delete bufCache[bufOrder.shift()];
+      return p;
+    }
+    function playSnd(snd, vol) {
+      var c = ensure(); if (!c) return false;
+      var now = Date.now(); if (voices >= 10) return true;
+      loadBuf(snd).then(function (b) {
+        if (!b || st.mute) return;
+        var s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(seG); voices++; s.onended = function () { voices--; }; s.start(0);
+      });
+      return true;
+    }
+    function se(ev) {
+      if (st.mute) return false;
+      var e = cfg.map[ev]; if (!e || !e.id) return false;
+      var snd = cfg.sounds[e.id]; if (!snd) return false;
+      var now = Date.now(); if (lastAt[ev] && now - lastAt[ev] < 40) return true; lastAt[ev] = now;
+      return playSnd(snd, (e.vol >= 0 ? +e.vol : 1) * (snd.vol >= 0 ? +snd.vol : 1));
+    }
+    function has(ev) { var e = cfg.map[ev]; return !!(e && e.id && cfg.sounds[e.id]); }
+    function fadeGain(t, to, ms) { if (t.g && ctx) { try { t.g.gain.cancelScheduledValues(ctx.currentTime); t.g.gain.setTargetAtTime(to, ctx.currentTime, Math.max(0.05, ms / 3000)); } catch (e) { } } }
+    function plainFade(t, to, ms, done) { clearInterval(t.iv); var a = t.a, from = a.volume, n = 12, i = 0; t.iv = setInterval(function () { i++; a.volume = Math.max(0, Math.min(1, from + (to - from) * i / n)); if (i >= n) { clearInterval(t.iv); done && done(); } }, Math.max(20, ms / n)); }
+    function mk(snd) {
+      var a = new Audio(), t = { id: snd.id, snd: snd, a: a, g: null, plain: false };
+      a.loop = snd.loop !== false; a.preload = "auto"; a.crossOrigin = "anonymous"; a.src = cfg.urlOf(snd.path);
+      var c = ensure();
+      if (c) { try { var ms = c.createMediaElementSource(a); t.g = c.createGain(); t.g.gain.value = 0; ms.connect(t.g); t.g.connect(bgG); } catch (e) { t.g = null; } }
+      if (!t.g) { t.plain = true; a.volume = 0; }
+      a.addEventListener("error", function () {
+        if (t.retried || !(cur === t || preview === t)) return; t.retried = true;
+        var a2 = new Audio(); a2.loop = a.loop; a2.src = cfg.urlOf(snd.path); a2.volume = 0; t.a = a2; t.g = null; t.plain = true;
+        var pr = a2.play(); pr && pr.catch && pr.catch(function () { pending = t; }); plainFade(t, level(t) * bgScale(), 600);
+      });
+      return t;
+    }
+    function begin(t) {
+      var pr; try { pr = t.a.play(); } catch (e) { }
+      pr && pr.catch && pr.catch(function () { pending = t; });
+      if (t.g) fadeGain(t, level(t), 700); else plainFade(t, level(t) * bgScale(), 700);
+    }
+    function endT(t, ms) {
+      if (!t) return; if (pending === t) pending = null;
+      var kill = function () { try { t.a.pause(); t.a.removeAttribute("src"); t.a.load(); } catch (e) { } };
+      if (t.g) { fadeGain(t, 0, ms || 500); setTimeout(kill, (ms || 500) + 350); } else plainFade(t, 0, ms || 500, kill);
+    }
+    function bgm(id) {
+      var snd = id ? cfg.sounds[id] : null;
+      if (!snd) { stopBgm(500); return false; }
+      if (cur && cur.id === id) return true;
+      stopBgm(600); stopPreview();
+      cur = mk(snd); if (st.mute) { return true; } begin(cur); return true;
+    }
+    function stopBgm(ms) { var t = cur; cur = null; endT(t, ms); }
+    function previewBgm(snd) { stopPreview(); stopBgm(200); preview = mk(snd); begin(preview); }
+    function previewSe(snd) { stopPreview(); unlock(); playSnd(snd, (snd.vol >= 0 ? +snd.vol : 1)); }
+    function stopPreview() { var t = preview; preview = null; endT(t, 150); }
+    function setMute(b) {
+      st.mute = !!b; lsSet("manabi.audio.mute", b ? "1" : "0"); if (!b) lsSet("manabi.gcfx.mute", "0"); applyVol();
+      if (cur) { if (b) { try { cur.a.pause(); } catch (e) { } } else { unlock(); begin(cur); } }
+    }
+    function setVol(kind, v) { v = Math.max(0, Math.min(1, +v || 0)); st[kind] = v; lsSet("manabi.audio." + kind, String(v)); applyVol(); }
+    function duck(on) { duckOn = !!on; applyVol(); }
+    document.addEventListener("visibilitychange", function () {
+      [cur, preview].forEach(function (t) { if (!t) return; try { if (document.hidden) t.a.pause(); else if (!st.mute) { var pr = t.a.play(); pr && pr.catch && pr.catch(function () { }); } } catch (e) { } });
+    });
+    function setConfig(sounds, map, urlOf) { var s = {}; (sounds || []).forEach(function (x) { s[x.id] = x; }); cfg.sounds = s; cfg.map = map || {}; if (urlOf) cfg.urlOf = urlOf; cfg.loaded = Date.now(); }
+    function load(sb, urlOf, ttl) {
+      if (cfg.loaded && Date.now() - cfg.loaded < (ttl == null ? 600000 : ttl)) return Promise.resolve(true);
+      if (urlOf) cfg.urlOf = urlOf;
+      return Promise.all([sb.from("game_sounds").select("*").eq("active", true), sb.from("game_sound_map").select("map").eq("key", "all").maybeSingle()]).then(function (r) {
+        if (r[0].error) return false;
+        var s = {}; (r[0].data || []).forEach(function (x) { s[x.id] = x; }); cfg.sounds = s; cfg.map = r[1] && r[1].data && r[1].data.map || {}; cfg.loaded = Date.now(); return true;
+      }).catch(function () { return false; });
+    }
+    return {
+      EVENTS: EVENTS, BGM_EVENTS: BGM_EVENTS, load: load, setConfig: setConfig, se: se, has: has, bgm: bgm, stopBgm: stopBgm, previewBgm: previewBgm, previewSe: previewSe, stopPreview: stopPreview,
+      duck: duck, setMute: setMute, muted: function () { return st.mute; }, vol: function (k) { return st[k]; }, setVol: setVol, unlock: unlock,
+      sounds: function () { return cfg.sounds; }, map: function () { return cfg.map; }, current: function () { return cur ? cur.id : null; }, bgmOf: function (ev) { var e = cfg.map[ev]; return e && e.id && cfg.sounds[e.id] ? e.id : null; }
+    };
+  })();
+  window.ManabiAudio = AUD;
+
   function play(parent, stage, opts) {
     opts = opts || {};
     var v = validate(stage);
@@ -380,7 +508,7 @@
       heroImg.onerror = function () { heroImg = null; };
       heroImg.src = hero.img;
     }
-    var areasDef = [{ rows: stage.rows, theme: stage.theme, warps: stage.warps, vision: stage.vision }].concat((Array.isArray(stage.areas) ? stage.areas : []).map(function (a) { return { rows: a.rows, theme: a.theme, warps: a.warps, vision: a.vision }; }));
+    var areasDef = [{ rows: stage.rows, theme: stage.theme, warps: stage.warps, vision: stage.vision, bgm: stage.bgm }].concat((Array.isArray(stage.areas) ? stage.areas : []).map(function (a) { return { rows: a.rows, theme: a.theme, warps: a.warps, vision: a.vision, bgm: a.bgm }; }));
     var AS = [], ca = 0;
     var warps = {}, warp = null, warpCool = 0;
     function nzIns(q) {
@@ -405,6 +533,8 @@
       }
     });
     var maxLives = clamp(Math.round(opts.lives || 3), 1, 9), startPipe = opts.startPipe || null;
+    var AUDIO = opts.audio || null, dashMaxed = false;
+    function sfx(ev) { if (AUDIO) { try { AUDIO.se(ev); } catch (e) { } } }
     var spdLv = clamp(Math.round(hero && hero.speed || 5), 1, 9), jmpLv = clamp(Math.round(hero && hero.jump || 5), 1, JUMP_MAX);
     var sMul = 0.7 + 0.06 * spdLv, jVel = jumpVel(jmpLv), jMul = jVel / 9.6;
     var ab = hero && hero.ability && typeof hero.ability === "object" ? hero.ability : {}, abType = ab.type || "";
@@ -424,7 +554,7 @@
     root.style.background = theme.sky[0];
     root.innerHTML =
       '<div class="mg-stage"><canvas class="mg-cv"></canvas>' +
-      '<button class="mg-pause" aria-label="ポーズ"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>' +
+      (opts.audio ? '<button class="mg-snd" aria-label="おと"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="mg-snd-w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="mg-snd-x" d="M15 9l6 6M21 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' : '') + '<button class="mg-pause" aria-label="ポーズ"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>' +
       '<div class="mg-probe"></div><div class="mg-ctl"><div class="mg-stick" aria-label="スティック"><div class="mg-knob"></div></div>' +
       '<div class="mg-act">' + (isBtn ? '<button class="mg-b skill" data-k="skill" aria-label="とくぎ"><span class="sk-t"' + (skLabel.length > 4 ? ' style="font-size:10px"' : "") + '>' + skLabel + '</span></button>' : "") +
       '<button class="mg-b hip" data-k="hip" aria-label="ヒップドロップ">' + svgArrow("M6 7l6 6 6-6M6 14l6 6 6-6") + '<span>ドロップ</span></button>' +
@@ -454,9 +584,9 @@
         }
         else if (c === "o" || c === "?" || c === "b") tc++;
       }
-      return { grid: g2, enemies: en, W: w2, H: g2.length, vision: clamp(Math.round(d0.vision || 0), 0, 14), theme: THEMES[d0.theme] || THEMES.day, warps: d0.warps && typeof d0.warps === "object" ? d0.warps : {}, startPt: sp, totalCoins: tc };
+      return { bgm: d0.bgm || null, grid: g2, enemies: en, W: w2, H: g2.length, vision: clamp(Math.round(d0.vision || 0), 0, 14), theme: THEMES[d0.theme] || THEMES.day, warps: d0.warps && typeof d0.warps === "object" ? d0.warps : {}, startPt: sp, totalCoins: tc };
     }
-    function useArea(i) { ca = i; grid = AS[i].grid; enemies = AS[i].enemies; W = AS[i].W; HN = AS[i].H; vis = AS[i].vision; theme = AS[i].theme; warps = AS[i].warps; root.style.background = theme.sky[0]; }
+    function useArea(i) { ca = i; grid = AS[i].grid; enemies = AS[i].enemies; W = AS[i].W; HN = AS[i].H; vis = AS[i].vision; if (AUDIO) AUDIO.bgm(AS[i].bgm || null); theme = AS[i].theme; warps = AS[i].warps; root.style.background = theme.sky[0]; }
     function enterArea(i) { AS[ca].grid = grid; AS[ca].enemies = enemies; useArea(i); fx = []; grenades = []; }
 
     function build() {
@@ -527,6 +657,7 @@
       }
     }
     function bump(tx, ty) {
+      sfx("bump");
       fx.push({ k: "bump", x: tx, y: ty, t: 0 });
       if (grid[ty][tx] === "?" || grid[ty][tx] === "b") {
         grid[ty][tx] = "x"; gainCoin(tx * TS + TS / 2, ty * TS - 4, 0);
@@ -534,11 +665,12 @@
     }
 
     function gainCoin(x, y, dir) {
-      coins++; fx.push({ k: "coin", x: x, y: y, t: 0, d: dir || 0 });
+      coins++; sfx("coin"); fx.push({ k: "coin", x: x, y: y, t: 0, d: dir || 0 });
       if (abType === "coin_heal" && coins % hEvery === 0 && lives < maxLives) { lives++; fx.push({ k: "heal", x: p.x + p.w / 2, y: p.y, t: 0 }); }
     }
     function useAbility() {
       if (state !== "play" || !isBtn || abCd > 0) return;
+      sfx("skill_" + abType);
       if (isGh) { ghostT = Math.round(gSec * 60); abCd = Math.round(gCd * 60); }
       else if (abType === "approach") { if (p.hip || blinkT > 0) return; blinkT = 8; blinkV = p.face * aTiles * TS / 8; abCd = aCd; p.vy = 0; }
       else if (abType === "slow") { slowT = Math.round(slowSec * 60); abCd = Math.round(slowCd * 60); }
@@ -552,6 +684,7 @@
     }
     function setCheckpoint(tx, ty) {
       var key = ca + ":" + tx + "," + ty; if (cpKeys[key]) return; cpKeys[key] = 1;
+      sfx("checkpoint");
       cp = { area: ca, x: tx * TS + (TS - 24) / 2, y: ty * TS + TS - 28, grids: AS.map(function (a, i) { return (i === ca ? grid : a.grid).map(function (r) { return r.slice(); }); }), coins: coins, frames: frames };
       fx.push({ k: "cp", x: tx * TS + TS / 2, y: ty * TS, t: 0 });
     }
@@ -560,12 +693,12 @@
 
     function die() {
       if (state !== "play") return;
-      deaths++; lives--; state = "dead"; deadT = 70; p.vy = -8; p.vx = 0;
+      deaths++; lives--; state = "dead"; deadT = 70; p.vy = -8; p.vx = 0; sfx("hurt");
       if (opts.onMiss) opts.onMiss({ lives: lives });
     }
     function clear() {
       if (state !== "play") return;
-      state = "clear"; clearT = 0; p.vx = 0;
+      state = "clear"; clearT = 0; p.vx = 0; if (AUDIO) AUDIO.stopBgm(400); sfx("clear");
       result = { time: frames / 60, coins: coins, total: totalCoins, deaths: deaths, lives: lives };
     }
 
@@ -576,7 +709,7 @@
       return 0;
     }
     function hipImpact(grounded) {
-      p.hip = 0; shake = 10;
+      p.hip = 0; shake = 10; sfx("hip");
       fx.push({ k: hWave ? "quake" : "pop", x: p.x + p.w / 2, y: p.y + p.h, t: 0 });
       if (hWave) enemies.forEach(function (e) {
         if (e.dead) return;
@@ -619,13 +752,13 @@
       if (p.ground) { p.coyote = 7; p.air2 = false; p.lastKick = 0; } else if (p.coyote > 0) p.coyote--;
       var wd = !p.ground && !p.hip ? wallDir() : 0;
       if (wd) { p.wallDir = wd; p.wallCo = 6; } else if (p.wallCo > 0) p.wallCo--;
-      if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = false; p.coyote = 0; p.jbuf = 0; p.jumping = true; }
+      if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = false; p.coyote = 0; p.jbuf = 0; p.jumping = true; sfx("jump"); }
       else if (p.jbuf > 0 && !p.ground && p.wallCo > 0 && p.wallDir !== p.lastKick) {
         p.vy = JUMP * 0.95; p.vx = -p.wallDir * 4.4 * sMul; p.face = -p.wallDir; p.wallLock = 10; p.lastKick = p.wallDir;
-        p.jbuf = 0; p.wallCo = 0; p.jumping = true; p.air2 = false;
+        p.jbuf = 0; p.wallCo = 0; p.jumping = true; p.air2 = false; sfx("jump");
         fx.push({ k: "pop", x: p.x + (p.wallDir > 0 ? p.w : 0), y: p.y + p.h / 2 - 6, t: 0 });
       }
-      else if (p.jbuf > 0 && abType === "double_jump" && !p.ground && !p.air2) { p.vy = JUMP * 0.92; p.air2 = true; p.jbuf = 0; p.jumping = true; fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h, t: 0 }); }
+      else if (p.jbuf > 0 && abType === "double_jump" && !p.ground && !p.air2) { p.vy = JUMP * 0.92; p.air2 = true; p.jbuf = 0; p.jumping = true; sfx("jump"); fx.push({ k: "pop", x: p.x + p.w / 2, y: p.y + p.h, t: 0 }); }
       if (!inp.jump && p.jumping && p.vy < CUT) p.vy = CUT;
       p.vy = Math.min(p.vy + GRAV, MAXFALL);
       if (blinking) p.vy = 0;
@@ -638,6 +771,7 @@
         var dir = R && !L ? 1 : L && !R ? -1 : 0, spd = Math.abs(p.vx), holding = dir !== 0 && dir === Math.sign(p.vx) && !hitX && (dashDir === 0 || dir === dashDir);
         if (holding && spd >= RUNMAX * 0.9) dashG = Math.min(1, dashG + 1 / dFill);
         else if (!holding || hitX || spd < RUNMAX * 0.6) dashG = Math.max(0, dashG - 1 / 20);
+        if (dashG >= 1 && !dashMaxed) { dashMaxed = true; sfx("dash_max"); } else if (dashG < 0.6) dashMaxed = false;
         dashDir = dir;
       }
       var tgtA = Math.max(blinkT > 0 ? 1 : 0, (dashG - 0.25) / 0.75);
@@ -727,7 +861,7 @@
       var tx = Math.floor((p.x + p.w / 2) / TS), ty = Math.floor((p.y + p.h + 1) / TS);
       if (tile(tx, ty) !== "P" || !warps[tx + "," + ty]) return;
       var cx = p.x + p.w / 2; if (cx < tx * TS + 2 || cx > (tx + 1) * TS - 2) return;
-      warp = { ph: "in", t: 0, tx: tx, ty: ty, w: warps[tx + "," + ty] };
+      warp = { ph: "in", t: 0, tx: tx, ty: ty, w: warps[tx + "," + ty] }; sfx("warp");
       p.vx = 0; p.vy = 0; p.x = tx * TS + TS / 2 - p.w / 2; p.hip = 0;
     }
     function camTgtY() { var Hh = HN * TS; if (Hh <= viewH) return Hh - viewH; return clamp(p.y + p.h / 2 - viewH * 0.6, 0, Hh - viewH); }
@@ -769,7 +903,7 @@
         if (g.y > HN * TS + 100) { grenades.splice(i, 1); continue; }
         if (g.t >= gFuse) {
           var gx = g.x + g.w / 2, gy = g.y + g.h / 2;
-          grenades.splice(i, 1); shake = 10;
+          grenades.splice(i, 1); shake = 10; sfx("boom");
           fx.push({ k: "boom", x: gx, y: gy, t: 0, r: gRad });
           enemies.forEach(function (e) {
             if (e.dead) return;
@@ -978,17 +1112,20 @@
       });
     }
     function showOver() {
+      if (AUDIO) AUDIO.stopBgm(300); sfx("gameover");
       var ov = showCard('<h2>ゲームオーバー</h2><p>ミスが' + maxLives + '回になりました。もう一度、ちょうせんしよう。</p><button class="pri" data-a="again">もう一度あそぶ</button><button data-a="back">もどる</button>');
       opts.onOver && opts.onOver({ deaths: deaths });
       bindBtns(ov, { again: retry, back: exit });
     }
     function doPause() {
       if (paused || state === "clear" || state === "over") return;
-      paused = true;
-      var ov = showCard('<h2>ポーズ</h2><p>ひと休みしますか?</p><button class="pri" data-a="go">つづける</button><button data-a="back">やめて、もどる</button>');
+      paused = true; if (AUDIO) AUDIO.duck(true);
+      var snd = AUDIO ? '<div class="mg-vol"><label>BGM <input type="range" min="0" max="100" value="' + Math.round(AUDIO.vol("bgm") * 100) + '" data-v="bgm"></label><label>こうかおん <input type="range" min="0" max="100" value="' + Math.round(AUDIO.vol("se") * 100) + '" data-v="se"></label></div>' : "";
+      var ov = showCard('<h2>ポーズ</h2><p>ひと休みしますか?</p>' + snd + '<button class="pri" data-a="go">つづける</button><button data-a="back">やめて、もどる</button>');
       bindBtns(ov, { go: doResume, back: exit });
+      if (AUDIO) [].slice.call(ov.querySelectorAll("[data-v]")).forEach(function (r) { r.addEventListener("input", function () { AUDIO.setVol(r.dataset.v, r.value / 100); }); });
     }
-    function doResume() { if (!paused) return; paused = false; closeOverlay(); last = 0; }
+    function doResume() { if (!paused) return; paused = false; if (AUDIO) AUDIO.duck(false); closeOverlay(); last = 0; }
 
     /* ---------- 入力 ---------- */
     var keymap = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right", ArrowUp: "jump", ArrowDown: "hip", s: "hip", S: "hip", w: "jump", W: "jump", " ": "jump", z: "jump", Z: "jump", k: "jump", K: "jump", x: "skill", X: "skill", e: "skill", E: "skill", Shift: "skill" };
@@ -1022,6 +1159,8 @@
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (nm) { stick.addEventListener(nm, function (e) { if (e.pointerId === stickId) stickEnd(); }); });
     stick.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     root.querySelector(".mg-pause").addEventListener("click", doPause);
+    var sndBtn = root.querySelector(".mg-snd");
+    if (sndBtn && AUDIO) { var sndSync = function () { sndBtn.classList.toggle("off", AUDIO.muted()); }; sndSync(); sndBtn.addEventListener("click", function () { AUDIO.setMute(!AUDIO.muted()); sndSync(); }); }
     root.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
     var onResize = function () { layout(); draw(); };
@@ -1044,12 +1183,14 @@
 
     lives = opts.livesLeft ? clamp(Math.round(opts.livesLeft), 1, maxLives) : maxLives; deaths = 0;
     layout(); build();
+    sfx("start");
     draw();
     if (!opts.manual) raf = requestAnimationFrame(loop);
 
     var api = {
       destroy: function () {
         if (destroyed) return; destroyed = true;
+        if (AUDIO) { AUDIO.duck(false); AUDIO.stopBgm(300); }
         cancelAnimationFrame(raf);
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
         window.removeEventListener("resize", onResize); window.removeEventListener("orientationchange", onOrient); document.removeEventListener("visibilitychange", onVis);

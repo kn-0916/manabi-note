@@ -166,7 +166,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="tiles"?" pri":""}" data-gmv="tiles">当たり判定</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="tiles"?" pri":""}" data-gmv="tiles">当たり判定</button><button class="btn${cur==="sound"?" pri":""}" data-gmv="sound">サウンド</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -630,6 +630,48 @@ async function gmTiles(){
     await S(()=>c.from("game_tile_hit").upsert({key:"all",hit:hit,updated_at:new Date().toISOString()}).select("key"),"保存しました")&&gmTiles()};
   d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};
 }
+const SND_EXT={mp3:"audio/mpeg",m4a:"audio/mp4",aac:"audio/aac",ogg:"audio/ogg",wav:"audio/wav"};
+const SND_MAX={se:1048576,bgm:8388608},SND_WARN={se:307200,bgm:4194304};
+const sndKB=n=>n>=1048576?(n/1048576).toFixed(1)+"MB":Math.max(1,Math.round(n/1024))+"KB";
+async function gmSound(){
+  const A=window.ManabiAudio;if(!A){v("ゲームの部品(game.js)を読み込めませんでした");return}
+  const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(A.stopPreview(),GMV=b.dataset.gmv,C.game())}};
+  const[r,mr]=await Promise.all([c.from("game_sounds").select("*").order("sort").order("created_at"),c.from("game_sound_map").select("map").eq("key","all").maybeSingle()]);
+  if(r.error){q(gmChips("sound")+'<h2>サウンド</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_sound.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");back();return}
+  const sounds=r.data||[],map=JSON.parse(JSON.stringify(mr&&mr.data&&mr.data.map||{}));
+  const url=pt=>c.storage.from("game-audio").getPublicUrl(pt).data.publicUrl;
+  A.setConfig(sounds.filter(z=>z.active),map,url);
+  const optsOf=(kind,sel)=>'<option value="">(なし・標準の音)</option>'+sounds.filter(z=>z.kind===kind).map(z=>`<option value="${o(z.id)}" ${sel===z.id?"selected":""}>${o(z.name)}</option>`).join("");
+  const groups=["ゲーム","個性","ガチャ"];
+  q(`${gmChips("sound")}<h2>サウンド(BGM・効果音)</h2>
+<p class="mut small">音のファイル(mp3・m4a・ogg・wav・aac)を入れて、「ジャンプ」「コイン」などの場面ごとに、鳴らす音を決めます。BGMは、ステージ編集の「BGM」(空間ごと)で決めます。決めていない場面は、これまでの音(ガチャ)か、無音(ゲーム)です。みんなに出すには、「機能」で「ゲーム・ガチャの音」の公開範囲を変えます(はじめは管理者だけです)。</p>
+<div class="card" style="padding:12px;margin-top:10px"><b>音を追加</b>
+<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><select class="in" id="snK"><option value="se">効果音(短い音)</option><option value="bgm">BGM(曲)</option></select><input type="file" id="snF" multiple accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav"><button class="btn pri" id="snUp" type="button">アップロード</button></div>
+<p class="small mut" style="margin:6px 0 0">目安: 効果音は 1ファイル 300KB 以下(上限 1MB)、BGMは 4MB 以下(上限 8MB)。小さいほど、速く読み込めて、スマホの負担も軽くなります。BGMは、ループの切れ目が出にくい、m4a か ogg がおすすめです。権利のある音だけを使ってください。</p></div>
+<h3 style="margin:16px 0 6px">入れた音</h3>
+<div id="snList">${sounds.length?sounds.map(z=>`<div class="card" style="padding:8px;margin:6px 0" data-sid="${o(z.id)}"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn sm" data-snp="${o(z.id)}" type="button">▶ きく</button><input class="in grow" data-f="name" maxlength="40" value="${o(z.name)}" style="min-width:140px"><span class="tag">${z.kind==="bgm"?"BGM":"効果音"}</span><span class="small ${z.size>SND_WARN[z.kind]?"bad":"mut"}">${sndKB(z.size||0)}${z.size>SND_WARN[z.kind]?"(大きめ)":""}</span><label class="small">音量 <input type="range" data-f="vol" min="0" max="100" value="${Math.round((+z.vol||0)*100)}" style="width:90px"></label>${z.kind==="bgm"?`<label class="small"><input type="checkbox" data-f="loop" ${z.loop?"checked":""}> くりかえす</label>`:""}<label class="small"><input type="checkbox" data-f="active" ${z.active?"checked":""}> 有効</label><button class="btn sm bad" data-snd="${o(z.id)}" type="button">削除</button></div></div>`).join(""):'<p class="mut">まだ音がありません</p>'}</div>
+<h3 style="margin:18px 0 6px">場面ごとの音</h3>
+${groups.map(g=>`<div class="card" style="padding:10px;margin:8px 0"><b>${g}</b>${A.EVENTS.concat(A.BGM_EVENTS).filter(e=>e.g===g).map(e=>{const isB=e.k.startsWith("bgm_"),m0=map[e.k]||{};return`<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0" data-ev="${e.k}"><span class="grow" style="min-width:180px">${o(e.n)}</span><select class="in" data-s>${optsOf(isB?"bgm":"se",m0.id||"")}</select><label class="small">音量 <input type="range" data-ev-vol min="0" max="100" value="${Math.round((m0.vol>=0?+m0.vol:1)*100)}" style="width:90px"></label><button class="btn sm" data-evp type="button">▶</button></div>`}).join("")}</div>`).join("")}
+<div class="row" style="margin-top:10px"><button class="btn pri" id="snSave" type="button">場面ごとの音を保存</button></div>`);
+  const flushCfg=()=>{const mm={};document.querySelectorAll("[data-ev]").forEach(row=>{const id=row.querySelector("[data-s]").value;id&&(mm[row.dataset.ev]={id:id,vol:Math.round(row.querySelector("[data-ev-vol]").value)/100})});A.setConfig(sounds.filter(z=>z.active),mm,url);return mm};
+  d("#snUp").onclick=async()=>{const fs=[...d("#snF").files],kind=d("#snK").value;if(!fs.length){v("ファイルを選んでください");return}
+    let okn=0;for(const f of fs){const ext=(f.name.split(".").pop()||"").toLowerCase();if(!SND_EXT[ext]){v("「"+f.name+"」は、使えない形式です(mp3・m4a・aac・ogg・wav)");continue}
+      if(f.size>SND_MAX[kind]){v("「"+f.name+"」は、大きすぎます(上限 "+sndKB(SND_MAX[kind])+")");continue}
+      v("アップロードしています: "+f.name);const pth="snd-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+"."+ext;
+      try{const up=await c.storage.from("game-audio").upload(pth,f,{contentType:SND_EXT[ext]});if(up.error)throw up.error;
+        const ins=await c.from("game_sounds").insert({name:f.name.replace(/\.[^.]+$/,"").slice(0,40)||"音",kind:kind,path:pth,vol:kind==="bgm"?.8:.9,loop:kind==="bgm",size:f.size,sort:sounds.length+okn+1}).select("id");if(ins.error){try{await c.storage.from("game-audio").remove([pth])}catch{}throw ins.error}okn++}
+      catch(e){v("アップロードできませんでした: "+(e&&e.message||""))}}
+    okn&&(v(okn+"個、追加しました"),gmSound())};
+  d("#snList").onchange=async e=>{const row=e.target.closest("[data-sid]"),f=e.target.dataset.f;if(!row||!f)return;const z=sounds.find(x=>x.id===row.dataset.sid);if(!z)return;
+    const val=f==="name"?e.target.value.trim().slice(0,40)||z.name:f==="vol"?Math.round(e.target.value)/100:e.target.checked;
+    const up=await c.from("game_sounds").update({[f]:val}).eq("id",z.id).select("id");if(up.error){v("保存できませんでした");return}z[f]=val;flushCfg();v("保存しました")};
+  d("#snList").onclick=async e=>{const pb=e.target.closest("[data-snp]"),db=e.target.closest("[data-snd]");
+    if(pb){const z=sounds.find(x=>x.id===pb.dataset.snp);if(z){z.kind==="bgm"?A.previewBgm(z):A.previewSe(z)}return}
+    if(db){const z=sounds.find(x=>x.id===db.dataset.snd);z&&L("「"+z.name+"」を削除します。この音を使っている場面は、無音(標準の音)に、もどります。よろしいですか?",async()=>{A.stopPreview();try{await c.storage.from("game-audio").remove([z.path])}catch{}await S(()=>c.from("game_sounds").delete().eq("id",z.id).select("id"),"削除しました")&&gmSound()})}};
+  document.querySelectorAll("[data-evp]").forEach(b=>b.onclick=()=>{const row=b.closest("[data-ev]"),id=row.querySelector("[data-s]").value,z=sounds.find(x=>x.id===id);if(!z){v("音を選んでください");return}const z2=Object.assign({},z,{vol:(+z.vol||0)*(Math.round(row.querySelector("[data-ev-vol]").value)/100)});z.kind==="bgm"?A.previewBgm(z2):A.previewSe(z2)});
+  d("#snSave").onclick=async()=>{const mm=flushCfg();await S(()=>c.from("game_sound_map").upsert({key:"all",map:mm,updated_at:new Date().toISOString()}).select("key"),"保存しました")};
+  d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");if(b){A.stopPreview();GMV=b.dataset.gmv;C.game()}};
+}
 const GM_SOL=ch=>"#Bb?xPR".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
@@ -637,6 +679,7 @@ C.game=async()=>{
   if(GMV==="events"){await gmEvents();return}
   if(GMV==="exchange"){await gmExchange();return}
   if(GMV==="tiles"){await gmTiles();return}
+  if(GMV==="sound"){await gmSound();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
@@ -657,6 +700,7 @@ async function gmEdit(row,all){
   const GG=window.ManabiGame;
   if(!GG){v("ゲームの部品(game.js)を読み込めませんでした");return}
   const CELL=28;let NR=GG.ROWS;
+  let snds=[];try{const sr=await c.from("game_sounds").select("id,name,kind").eq("kind","bgm").eq("active",!0).order("sort");snds=sr.error?[]:sr.data||[]}catch{}
   let lib=[],chs=[];try{const[le,lc]=await Promise.all([c.from("game_enemies").select("*").order("sort"),c.from("game_chars").select("*").order("sort")]);lib=le.error?[]:(le.data||[]);chs=lc.error?[]:(lc.data||[])}catch{}
   const edefs={};{const raw=row&&row.data&&row.data.enemies;raw&&typeof raw==="object"&&Object.keys(raw).forEach(dg=>{const df=raw[dg]||{},lb=lib.find(z=>z.id===df.id);edefs[dg]=lb?{id:lb.id,name:lb.name,img:lb.img,speed:lb.speed,hw:lb.hit_w,hh:lb.hit_h,hx:lb.hit_x,hy:lb.hit_y,kind:lb.kind}:{id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind}})}
   const imgs={},loadImg=pth=>{if(!pth)return null;if(!imgs[pth]){const im=new Image;im.onload=()=>{draw(),palImgs()},im.src=st(pth),imgs[pth]=im}return imgs[pth]};
@@ -671,8 +715,8 @@ async function gmEdit(row,all){
   const heroObj=()=>{const z=heroChar();return z?{img:z.img?st(z.img):null,color:"#2250d8",name:z.name,hp:z.hp||3,speed:z.speed||5,jump:z.jump||5,ability:z.ability||{},hitW:z.hit_w,hitH:z.hit_h,hitX:z.hit_x,hitY:z.hit_y}:null};
   const heroImgEl=()=>{const z=heroChar();return z&&z.img?okImg(loadImg(z.img)):null};
   let rows=(row?row.data.rows:GG.sample().rows).map(s=>s.split("")),theme=row&&row.data.theme||"day",tool="#",hist=[],painting=!1,lastCell=null,erase=!1,cur=row;
-  const AR=[{rows,theme,vision:+(row&&row.data&&row.data.vision)||0,warps:JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}))}];
-  (row&&row.data&&Array.isArray(row.data.areas)?row.data.areas:[]).forEach(z=>AR.push({rows:z.rows.map(s=>s.split("")),theme:z.theme||"day",vision:+z.vision||0,warps:JSON.parse(JSON.stringify(z.warps||{}))}));
+  const AR=[{rows,theme,bgm:(row&&row.data&&row.data.bgm)||"",vision:+(row&&row.data&&row.data.vision)||0,warps:JSON.parse(JSON.stringify(row&&row.data&&row.data.warps||{}))}];
+  (row&&row.data&&Array.isArray(row.data.areas)?row.data.areas:[]).forEach(z=>AR.push({rows:z.rows.map(s=>s.split("")),theme:z.theme||"day",bgm:z.bgm||"",vision:+z.vision||0,warps:JSON.parse(JSON.stringify(z.warps||{}))}));
   let ai=0,warps=AR[0].warps;
   const sv=()=>{AR[ai].rows=rows;AR[ai].theme=theme;AR[ai].warps=warps};
   const parseTo=(t,own)=>{const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(t||"");return m?{a:m[1]==null?own:+m[1],x:+m[2],y:+m[3]}:{a:own,x:-1,y:-1}};
@@ -692,6 +736,7 @@ async function gmEdit(row,all){
 <label class="small">はば(${GG.MINW}〜${GG.MAXW}マス)<span class="row" style="gap:6px"><input class="in" id="geW" type="number" min="${GG.MINW}" max="${GG.MAXW}" value="${rows[0].length}"><button class="btn sm" id="geWset">変える</button></span></label>
 <label class="small">たかさ(${GG.ROWS}〜${GG.MAXROWS}段。上にふやします)<span class="row" style="gap:6px"><input class="in" id="geH" type="number" min="${GG.ROWS}" max="${GG.MAXROWS}" value="${rows.length}"><button class="btn sm" id="geHset">変える</button></span></label>
 <label class="small">見える範囲(マス。0=ぜんぶ見える。どうくつの暗やみ)<input class="in" id="geVis" type="number" min="0" max="14" value="${(row&&row.data&&+row.data.vision)||0}"></label>
+<label class="small">BGM(この空間。「サウンド」で入れた曲)<select class="in" id="geBgm"><option value="">なし</option>${snds.map(z=>`<option value="${o(z.id)}" ${row&&row.data&&row.data.bgm===z.id?"selected":""}>${o(z.name)}</option>`).join("")}</select></label>
 <label class="small">テストプレイで使うキャラ<select class="in" id="geHero">${heroOpts}</select></label></div>
 <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="gePub"${row&&row.published?" checked":""}> 公開する(アプリの「ゲーム」に出します)</label></div>
 <div class="card" style="margin-top:10px;padding:12px"><div id="geAreas" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"></div><div id="gePal" class="row" style="gap:6px;flex-wrap:wrap"></div>
@@ -730,9 +775,9 @@ async function gmEdit(row,all){
   const renderWarps=()=>{sv();const bx=d("#geWarpList");if(!bx)return;const items=[];AR.forEach((ar,a)=>{Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number);if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P"))return;const w=ar.warps[k];let dst;if(w.stage)dst=(((all||[]).find(z=>z.id===w.stage)||{}).name||"(見つかりません)")+" の土管 ("+w.to+")";else{const dd=parseTo(w.to,a);dst=aname(dd.a)+" の土管 "+plab(dd.x,dd.y,dd.a)}items.push(`<div class="row" style="gap:8px;align-items:center;margin:4px 0"><span>${o(aname(a))} の土管 <b>${plab(m[0],m[1],a)}</b> (${m[0]+1}マス目) → ${o(dst)}</span><button class="btn sm" data-wdel="${a}|${k}">やめる</button></div>`)})});bx.innerHTML=items.length?items.join(""):'<span class="mut">ワープは、まだ決めていません</span>'};
   d("#geWarpList").onclick=e=>{const b=e.target.closest("[data-wdel]");if(b){const pr=b.dataset.wdel.split("|");AR[+pr[0]]&&delete AR[+pr[0]].warps[pr[1]];warps=AR[ai].warps;renderWarps();draw()}};
   d("#geWarpTool").onclick=()=>{tool="W";[...pal.querySelectorAll("button")].forEach(z=>z.classList.remove("pri"));hint()};
-  const loadAr=i=>{ai=i;rows=AR[i].rows;theme=AR[i].theme;warps=AR[i].warps;hist=[];d("#geTheme").value=theme;d("#geW").value=W();d("#geH").value=rows.length;d("#geVis").value=AR[i].vision||0;renderAreas();renderWarps();draw()};
+  const loadAr=i=>{ai=i;rows=AR[i].rows;theme=AR[i].theme;warps=AR[i].warps;hist=[];d("#geTheme").value=theme;d("#geW").value=W();d("#geH").value=rows.length;d("#geVis").value=AR[i].vision||0;d("#geBgm").value=AR[i].bgm||"";renderAreas();renderWarps();draw()};
   const useAr=i=>{sv();loadAr(i)};
-  const newArea=thm=>{const w=30,rs=Array.from({length:GG.ROWS},(_,y)=>Array(w).fill(y>=GG.ROWS-2?"#":"."));AR.push({rows:rs,theme:thm||"day",warps:{},vision:0});return AR.length-1};
+  const newArea=thm=>{const w=30,rs=Array.from({length:GG.ROWS},(_,y)=>Array(w).fill(y>=GG.ROWS-2?"#":"."));AR.push({rows:rs,theme:thm||"day",warps:{},vision:0,bgm:""});return AR.length-1};
   const renderAreas=()=>{sv();const bx=d("#geAreas");if(!bx)return;bx.innerHTML=AR.map((z,i)=>`<button class="btn${i===ai?" pri":""}" data-ar="${i}">${o(aname(i))}</button>`).join("")+(AR.length<7?'<button class="btn" id="geArAdd" title="からの空間を、ふやします(土管でつなぎます)">+ 空間をふやす</button>':"")+(ai>0?'<button class="btn bad" id="geArDel">この空間を消す</button>':"")};
   d("#geAreas").onclick=e=>{const b=e.target.closest("[data-ar]");if(b){useAr(+b.dataset.ar);return}if(e.target.id==="geArAdd"){sv();const n2=newArea("day");loadAr(n2);return}if(e.target.id==="geArDel"){const k=ai;L("この空間を消します。この空間へのワープも、なくなります。よろしいですか?",()=>{sv();AR.splice(k,1);AR.forEach(ar=>{Object.keys(ar.warps).forEach(key=>{const w=ar.warps[key];if(w.stage)return;const m=/^(?:(\d+):)?(\d+),(\d+)$/.exec(w.to||"");if(!m||m[1]==null)return;const t2=+m[1];if(t2===k)delete ar.warps[key];else if(t2>k)w.to=(t2-1)+":"+m[2]+","+m[3]})});loadAr(Math.max(0,k-1))},"消す")}};
   function warpDlg(x,y){
@@ -765,6 +810,7 @@ async function gmEdit(row,all){
         _();renderWarps();draw()}
     })
   }
+  d("#geBgm").onchange=()=>{AR[ai].bgm=d("#geBgm").value||""};
   d("#geVis").oninput=()=>{AR[ai].vision=Math.max(0,Math.min(14,Math.round(+d("#geVis").value||0)))};
   d("#geHset").onclick=()=>{const n=Math.min(GG.MAXROWS,Math.max(GG.ROWS,Math.round(+d("#geH").value)||GG.ROWS));d("#geH").value=n;if(n===rows.length)return;const apply=()=>{snap();const w2=rows[0].length,old0=rows.length;if(n>rows.length){while(rows.length<n)rows.unshift(Array(w2).fill("."))}else{while(rows.length>n)rows.shift()}const dy=rows.length-old0;if(dy){sv();const nw={};Object.keys(AR[ai].warps).forEach(k=>{const m=k.split(",").map(Number);m[1]+dy>=0&&(nw[m[0]+","+(m[1]+dy)]=AR[ai].warps[k])});AR[ai].warps=nw;warps=nw;AR.forEach((ar,a0)=>{Object.keys(ar.warps).forEach(k=>{const w=ar.warps[k];if(w.stage)return;const dd=parseTo(w.to,a0);if(dd.a!==ai)return;if(dd.y+dy<0){delete ar.warps[k];return}w.to=(a0===ai?"":ai+":")+dd.x+","+(dd.y+dy)})});warps=AR[ai].warps;renderWarps();v("たかさを変えました。この空間の土管の位置が、ずれた分は、自動でなおしました(ほかのステージから、この土管へのワープは、見なおしてください)")}draw()};if(n<rows.length){const rm=rows.length-n;if(rows.slice(0,rm).some(r=>r.some(c=>c!=="."))){L("上の"+rm+"段を、けずります。そこに置いたものも、なくなります。よろしいですか?",apply,"けずる");return}}apply()};
   renderAreas();renderWarps();
@@ -779,10 +825,10 @@ async function gmEdit(row,all){
   d("#geBack").onclick=()=>C.game();
   const stage=()=>{sv();const usedAll=new Set(AR.map(ar=>ar.rows.map(r=>r.join("")).join("")).join("").match(/[1-8]/g)||[]),en={};usedAll.forEach(dg=>{const df=edefs[dg];df&&(en[dg]={id:df.id,name:df.name,img:df.img,speed:df.speed,hw:df.hw,hh:df.hh,hx:df.hx,hy:df.hy,kind:df.kind})});
     const prune=(ar,a0)=>{const wp={};Object.keys(ar.warps).forEach(k=>{const m=k.split(",").map(Number),w=ar.warps[k];if(!(ar.rows[m[1]]&&ar.rows[m[1]][m[0]]==="P")||!w||!w.to)return;if(w.stage){wp[k]=w;return}const dd=parseTo(w.to,a0),tr=AR[dd.a];tr&&tr.rows[dd.y]&&tr.rows[dd.y][dd.x]==="P"&&(wp[k]=w)});return wp};
-    const out={rows:AR[0].rows.map(r=>r.join("")),theme:AR[0].theme,enemies:en},w0=prune(AR[0],0);AR[0].vision>0&&(out.vision=AR[0].vision);Object.keys(w0).length&&(out.warps=w0);
-    if(AR.length>1)out.areas=AR.slice(1).map((ar,i)=>{const o2={rows:ar.rows.map(r=>r.join("")),theme:ar.theme},wp=prune(ar,i+1);ar.vision>0&&(o2.vision=ar.vision);Object.keys(wp).length&&(o2.warps=wp);return o2});
+    const out={rows:AR[0].rows.map(r=>r.join("")),theme:AR[0].theme,enemies:en},w0=prune(AR[0],0);AR[0].vision>0&&(out.vision=AR[0].vision);AR[0].bgm&&(out.bgm=AR[0].bgm);Object.keys(w0).length&&(out.warps=w0);
+    if(AR.length>1)out.areas=AR.slice(1).map((ar,i)=>{const o2={rows:ar.rows.map(r=>r.join("")),theme:ar.theme},wp=prune(ar,i+1);ar.vision>0&&(o2.vision=ar.vision);ar.bgm&&(o2.bgm=ar.bgm);Object.keys(wp).length&&(o2.warps=wp);return o2});
     return out};
-  d("#geTest").onclick=async()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();let th={};try{const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();r&&r.data&&r.data.hit&&(th=r.data.hit)}catch{}GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,tileHit:th,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
+  d("#geTest").onclick=async()=>{const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}const hero=heroObj();let th={};try{const r=await c.from("game_tile_hit").select("hit").eq("key","all").maybeSingle();r&&r.data&&r.data.hit&&(th=r.data.hit)}catch{}let au=null;try{if(window.ManabiAudio){await ManabiAudio.load(c,pt=>c.storage.from("game-audio").getPublicUrl(pt).data.publicUrl,0);au=ManabiAudio}}catch{}GG.play(document.body,sg,{lives:hero?hero.hp:3,hero:hero,imgUrl:st,tileHit:th,audio:au,onExit(){},onClear(){},onWarp(){v("テストプレイでは、ほかのステージへは行けません");return!1}})};
   d("#geSave").onclick=async()=>{
     const name=d("#geName").value.trim();if(!name){v("名前を入れてください");d("#geName").focus();return}
     const sg=stage(),ck=GG.validate(sg);if(!ck.ok){v(ck.errors[0]);return}
