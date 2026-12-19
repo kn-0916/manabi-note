@@ -379,7 +379,9 @@
       { k: "gacha_pull", n: "ガチャ: オーブをひっぱる", g: "ガチャ" }, { k: "gacha_shot", n: "ガチャ: オーブを放つ", g: "ガチャ" }, { k: "gacha_spin", n: "ガチャ: 回転", g: "ガチャ" },
       { k: "gacha_drop", n: "ガチャ: 卵が出る", g: "ガチャ" }, { k: "gacha_crack", n: "ガチャ: 卵がわれる", g: "ガチャ" }, { k: "gacha_reveal", n: "ガチャ: キャラ登場(ふつう)", g: "ガチャ" },
       { k: "gacha_reveal2", n: "ガチャ: キャラ登場(高い段階)", g: "ガチャ" }, { k: "gacha_reveal3", n: "ガチャ: キャラ登場(最高の段階)", g: "ガチャ" },
-      { k: "gacha_promo", n: "ガチャ: 昇格・逆転", g: "ガチャ" }, { k: "gacha_again", n: "ガチャ: もう一回(巻きもどし)", g: "ガチャ" }, { k: "gacha_shout", n: "ガチャ: ナイスショット", g: "ガチャ" }
+      { k: "gacha_promo", n: "ガチャ: 昇格・逆転", g: "ガチャ" }, { k: "gacha_again", n: "ガチャ: もう一回(巻きもどし)", g: "ガチャ" }, { k: "gacha_shout", n: "ガチャ: ナイスショット", g: "ガチャ" },
+      { k: "gacha_lever", n: "スロット: レバーをひく", g: "ガチャ" }, { k: "gacha_reel", n: "スロット: リールが回る", g: "ガチャ" }, { k: "gacha_stop", n: "スロット: リールが止まる", g: "ガチャ" },
+      { k: "gacha_reach", n: "スロット: リーチ", g: "ガチャ" }, { k: "gacha_jackpot", n: "スロット: 777・SR確定", g: "ガチャ" }, { k: "gacha_dark", n: "スロット: 暗転(逆転ムービーの前)", g: "ガチャ" }
     ];
     var BGM_EVENTS = [{ k: "bgm_gacha", n: "ガチャ画面のBGM", g: "ガチャ" }];
     var cfg = { sounds: {}, map: {}, urlOf: function (p) { return p; }, loaded: 0 };

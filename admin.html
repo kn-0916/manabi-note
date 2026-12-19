@@ -166,7 +166,7 @@ d("#mtQ").oninput=e=>{const t=e.target.value.trim().toLowerCase();document.query
 document.querySelectorAll("[data-mall]").forEach(b=>b.onclick=()=>{const on=b.dataset.mall==="1",ins=[...document.querySelectorAll("#mtL label")].filter(l=>l.style.display!=="none").map(l=>l.querySelector("input"));if(!ins.length)return;const set=new Set(st.users);ins.forEach(i=>{i.checked=on,on?set.add(i.value):set.delete(i.value)});st.users=[...set];cnt();saveU()});
 d("#mtT").onclick=()=>{const on=!act();if(on&&st.mode==="list"&&!st.users.length){v("対象の人を選んでください");return}L(on?(st.mode==="list"?"メンテナンスをはじめます。選んだ"+st.users.length+"人が、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?":"メンテナンスをはじめます。いまアプリを開いている人も、約1分以内に、使えなくなります(管理者をのぞく)。よろしいですか?"):"メンテナンスを終わります。約1分以内に、また使えるようになります。",async()=>{try{await save(on);sh();v(on?"メンテナンスを、はじめました":"メンテナンスを、終わりました")}catch{v("切りかえられませんでした")}},on?"はじめる":"終わる")}};
 var GMV="stages";
-const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="tiles"?" pri":""}" data-gmv="tiles">当たり判定</button><button class="btn${cur==="sound"?" pri":""}" data-gmv="sound">サウンド</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button></div>`;
+const gmChips=cur=>`<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn${cur==="stages"?" pri":""}" data-gmv="stages">ステージ</button><button class="btn${cur==="chars"?" pri":""}" data-gmv="chars">キャラ・ガチャ</button><button class="btn${cur==="events"?" pri":""}" data-gmv="events">ガチャイベント</button><button class="btn${cur==="exchange"?" pri":""}" data-gmv="exchange">交換所・ラック</button><button class="btn${cur==="tiles"?" pri":""}" data-gmv="tiles">当たり判定</button><button class="btn${cur==="sound"?" pri":""}" data-gmv="sound">サウンド</button><button class="btn${cur==="enemies"?" pri":""}" data-gmv="enemies">てき</button><button class="btn${cur==="slot"?" pri":""}" data-gmv="slot">スロット演出</button></div>`;
 async function gmChars(){
   const[r,kr]=await Promise.all([c.from("game_chars").select("*").order("sort"),c.from("gacha_ranks").select("id,name,rate,sort").order("sort")]);
   if(r.error){q(gmChips("chars")+'<h2>ゲームガチャのキャラ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game_gacha.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())};return}
@@ -672,6 +672,38 @@ ${groups.map(g=>`<div class="card" style="padding:10px;margin:8px 0"><b>${g}</b>
   d("#snSave").onclick=async()=>{const mm=flushCfg();await S(()=>c.from("game_sound_map").upsert({key:"all",map:mm,updated_at:new Date().toISOString()}).select("key"),"保存しました")};
   d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");if(b){A.stopPreview();GMV=b.dataset.gmv;C.game()}};
 }
+// ガチャのスロット演出(逆転ムービー)
+const SLV_MAX=20971520,SLV_WARN=6291456;
+async function gmSlot(){
+  const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())}};
+  const r=await c.from("app_settings").select("key,value").in("key",["gacha_slot_video","gacha_slot_rev"]);
+  if(r.error){q(gmChips("slot")+'<h2>スロット演出</h2><p class="mut">'+o(r.error.message||"読み込めませんでした")+"</p>");back();return}
+  const g=k=>((r.data||[]).find(x=>x.key===k)||{}).value,vp=String(g("gacha_slot_video")||""),rv=g("gacha_slot_rev"),rev=rv==null||rv===""?40:Math.min(100,Math.max(0,Math.round(+rv)||0));
+  const vurl=vp?c.storage.from("game-video").getPublicUrl(vp).data.publicUrl:"";
+  q(`${gmChips("slot")}<h2>スロット演出(ガチャ)</h2>
+<p class="mut small">ガチャで、レバーを引くとリールが回り、自動で止まります。「7」が3つそろうと、SR以上が確定です(出る確率は、これまでの提供割合のまま変わりません。出た結果に合わせて、出目を見せています)。SR以上が出たとき、ときどき、ふつうの出目(ベルなど)でそろったあとに、暗転して、下の動画が流れ、フラッシュのあとに「SR確定!」になる逆転の演出になります。みんなに出すには、「機能」で「ガチャのスロット演出」の公開範囲を変えます(はじめは管理者だけです)。</p>
+<div class="card" style="padding:12px;margin-top:10px"><b>逆転ムービー(mp4)</b>
+${vp?`<div style="margin-top:8px"><video id="slV" src="${o(vurl)}" controls playsinline preload="metadata" style="width:100%;max-width:360px;border-radius:10px;background:#000"></video></div><div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="small mut grow">入っている動画: ${o(vp)}</span><button class="btn sm bad" id="slDel" type="button">削除</button></div>`:'<p class="mut small" style="margin:8px 0 0">まだ、動画がありません。動画がないときは、「逆転!」の文字の演出になります。</p>'}
+<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><input type="file" id="slF" accept="video/mp4,.mp4,.m4v"><button class="btn pri" id="slUp" type="button">${vp?"入れかえる":"アップロード"}</button></div>
+<p class="small mut" style="margin:6px 0 0">mp4(H.264)の動画を、1つ入れられます。上限は ${sndKB(SLV_MAX)} です。逆転のときだけ読み込まれるので、通信量を使います。3〜6MB以内、5〜10秒くらい、横幅は 1280px 以下がおすすめです(音も入れられます)。権利のある動画だけを使ってください。</p></div>
+<div class="card" style="padding:12px;margin-top:10px"><b>逆転の出やすさ</b>
+<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><label class="small grow" style="min-width:220px">SR以上が出たとき、逆転にする割合 <input type="range" id="slR" min="0" max="100" step="5" value="${rev}" style="width:160px;vertical-align:middle"> <b id="slRv">${rev}%</b></label><button class="btn pri" id="slSave" type="button">保存</button></div>
+<p class="small mut" style="margin:6px 0 0">のこりは、そのまま「777」で見せます。0%にすると、逆転は出ません。SR以上が出る確率そのものは、変わりません。</p></div>`);
+  back();
+  d("#slR").oninput=()=>{d("#slRv").textContent=d("#slR").value+"%"};
+  d("#slSave").onclick=async()=>{try{await O("gacha_slot_rev",Math.round(d("#slR").value));v("保存しました")}catch(e){v("保存できませんでした: "+(e&&e.message||""))}};
+  d("#slUp").onclick=async()=>{const f=d("#slF").files[0];if(!f){v("ファイルを選んでください");return}
+    const ext=(f.name.split(".").pop()||"").toLowerCase();if(ext!=="mp4"&&ext!=="m4v"){v("mp4の動画を選んでください");return}
+    if(f.size>SLV_MAX){v("大きすぎます(上限 "+sndKB(SLV_MAX)+")");return}
+    if(f.size>SLV_WARN&&!confirm("この動画は、"+sndKB(f.size)+"あります。大きめなので、読み込みに時間がかかります。入れますか?"))return;
+    v("アップロードしています…");const pth="slot-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+".mp4";
+    try{const up=await c.storage.from("game-video").upload(pth,f,{contentType:"video/mp4"});if(up.error)throw up.error;
+      try{await O("gacha_slot_video",pth)}catch(e2){try{await c.storage.from("game-video").remove([pth])}catch{}throw e2}
+      if(vp){try{await c.storage.from("game-video").remove([vp])}catch{}}
+      v("アップロードしました");gmSlot()}
+    catch(e){v("アップロードできませんでした: "+(e&&(e.message||e.error)||"")+(/bucket|not found|404/i.test(String(e&&e.message))?"(SQL schema_patch_game_slot.sql の実行が必要です)":""))}};
+  const dl=d("#slDel");dl&&(dl.onclick=()=>L("この動画を削除します。動画がないときは、「逆転!」の文字の演出になります。よろしいですか?",async()=>{try{await O("gacha_slot_video","");try{await c.storage.from("game-video").remove([vp])}catch{}v("削除しました");gmSlot()}catch(e){v("削除できませんでした")}}));
+}
 const GM_SOL=ch=>"#Bb?xPR".includes(ch);
 C.game=async()=>{
   if(GMV==="chars"){await gmChars();return}
@@ -680,6 +712,7 @@ C.game=async()=>{
   if(GMV==="exchange"){await gmExchange();return}
   if(GMV==="tiles"){await gmTiles();return}
   if(GMV==="sound"){await gmSound();return}
+  if(GMV==="slot"){await gmSlot();return}
   const r=await c.from("game_stages").select("*").order("sort").order("created_at");
   if(r.error){q('<h2>ゲームのステージ</h2><p class="mut">'+(/relation|does not exist|schema cache|404/i.test(r.error.message||"")?"先に、SQL(schema_patch_game.sql)を実行してください。":o(r.error.message||"読み込めませんでした"))+"</p>");return}
   const st=r.data||[];
