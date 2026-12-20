@@ -673,13 +673,29 @@ ${groups.map(g=>`<div class="card" style="padding:10px;margin:8px 0"><b>${g}</b>
   d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");if(b){A.stopPreview();GMV=b.dataset.gmv;C.game()}};
 }
 // ガチャのスロット演出(逆転ムービー)
+const SLS_SYM={seven:'<path d="M10 9H54L54 19L33 57H20L40 21H10Z" fill="#e11d48" stroke="#4a0a1c" stroke-width="3.5" stroke-linejoin="round"/><path d="M16 14H47" stroke="#ff9db0" stroke-width="3" stroke-linecap="round"/>',cherry:'<path d="M30 10C28 22 22 34 19 42M30 10C36 22 42 32 45 40" stroke="#2f7d32" stroke-width="3.5" fill="none" stroke-linecap="round"/><path d="M30 10c6-4 14-3 18 1-7 1-12 2-18-1z" fill="#3fa34d" stroke="#1d5c26" stroke-width="2.5" stroke-linejoin="round"/><circle cx="19" cy="46" r="11" fill="#e11d48" stroke="#4a0a1c" stroke-width="3"/><circle cx="46" cy="44" r="11" fill="#e11d48" stroke="#4a0a1c" stroke-width="3"/><circle cx="15.5" cy="42" r="3" fill="#ffc2cf"/><circle cx="42.5" cy="40" r="3" fill="#ffc2cf"/>',bell:'<path d="M32 8c-3 0-5 2-5 4-8 3-12 10-12 20 0 8-4 10-6 13h46c-2-3-6-5-6-13 0-10-4-17-12-20 0-2-2-4-5-4z" fill="#f2b705" stroke="#7a4b00" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="52" r="5" fill="#c77d00" stroke="#7a4b00" stroke-width="2.5"/><path d="M22 24c-3 4-4 8-4 12" stroke="#fff3b0" stroke-width="3" stroke-linecap="round" fill="none"/>',melon:'<g transform="translate(0 10)"><path d="M5 20A27 27 0 0 0 59 20Z" fill="#37a24b" stroke="#0e4a1d" stroke-width="3" stroke-linejoin="round"/><path d="M10 20A22 22 0 0 0 54 20Z" fill="#eef6df"/><path d="M12 20A20 20 0 0 0 52 20Z" fill="#e5354c"/><path d="M5 20H59" stroke="#0e4a1d" stroke-width="3" stroke-linecap="round"/><g fill="#1b1220"><ellipse cx="22" cy="29" rx="1.7" ry="2.8" transform="rotate(-25 22 29)"/><ellipse cx="32" cy="34" rx="1.7" ry="2.8"/><ellipse cx="42" cy="29" rx="1.7" ry="2.8" transform="rotate(25 42 29)"/><ellipse cx="32" cy="26" rx="1.7" ry="2.8"/></g></g>',lemon:'<g transform="rotate(-12 32 34)"><path d="M3 34C3 21 18 14 32 14S61 21 61 34C61 47 46 54 32 54S3 47 3 34Z" fill="#ffd21f" stroke="#8a6a00" stroke-width="3" stroke-linejoin="round"/><path d="M3 34l-3-2M61 34l3-2" stroke="#8a6a00" stroke-width="3" stroke-linecap="round"/><path d="M14 30C18 23 26 20 34 20" stroke="#fff3a0" stroke-width="3.5" stroke-linecap="round" fill="none"/></g>',grape:'<path d="M32 20V9" stroke="#5a3a12" stroke-width="3" stroke-linecap="round"/><path d="M32 12c4-6 12-6 16-2-5 3-10 4-16 2z" fill="#3fa34d" stroke="#1d5c26" stroke-width="2.5" stroke-linejoin="round"/><g fill="#7b3fb5" stroke="#3d1766" stroke-width="2.5"><circle cx="19" cy="27" r="7.5"/><circle cx="32" cy="27" r="7.5"/><circle cx="45" cy="27" r="7.5"/><circle cx="25.5" cy="39" r="7.5"/><circle cx="38.5" cy="39" r="7.5"/><circle cx="32" cy="51" r="7.5"/></g><g fill="#e3cff5"><circle cx="16.5" cy="24.5" r="2"/><circle cx="29.5" cy="24.5" r="2"/><circle cx="42.5" cy="24.5" r="2"/><circle cx="23" cy="36.5" r="2"/><circle cx="36" cy="36.5" r="2"/><circle cx="29.5" cy="48.5" r="2"/></g>',orange:'<circle cx="32" cy="37" r="23" fill="#ff8c1a" stroke="#8a3a00" stroke-width="3"/><path d="M34 15c3-6 10-8 15-5-3 5-9 7-15 5z" fill="#3fa34d" stroke="#1d5c26" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 33c2-7 8-11 15-11" stroke="#ffd29a" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="32" cy="16" r="2.2" fill="#8a3a00"/>'};
+const SLS=[["seven","7(あたりの絵)"],["cherry","さくらんぼ"],["bell","ベル"],["melon","スイカ"],["lemon","レモン"],["grape","ぶどう"],["orange","オレンジ"]],SLI_MAX=1048576;
 const SLV_MAX=20971520,SLV_WARN=6291456;
 async function gmSlot(){
   const back=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");b&&(GMV=b.dataset.gmv,C.game())}};
-  const r=await c.from("app_settings").select("key,value").in("key",["gacha_slot_video","gacha_slot_rev"]);
+  const r=await c.from("app_settings").select("key,value").in("key",["gacha_slot_video","gacha_slot_rev","gacha_slot_syms"]);
   if(r.error){q(gmChips("slot")+'<h2>スロット演出</h2><p class="mut">'+o(r.error.message||"読み込めませんでした")+"</p>");back();return}
   const g=k=>((r.data||[]).find(x=>x.key===k)||{}).value,vp=String(g("gacha_slot_video")||""),rv=g("gacha_slot_rev"),rev=rv==null||rv===""?40:Math.min(100,Math.max(0,Math.round(+rv)||0));
+  let sm={};try{sm=JSON.parse(String(g("gacha_slot_syms")||"{}"))||{}}catch{sm={}}
+  const spub=p=>c.storage.from("game-slot").getPublicUrl(p).data.publicUrl;
   const vurl=vp?c.storage.from("game-video").getPublicUrl(vp).data.publicUrl:"";
+  const symUp=async k=>{const inp=d('[data-sf="'+k+'"]'),f=inp&&inp.files[0];if(!f){v("ファイルを選んでください");return}
+    const ext=(f.name.split(".").pop()||"").toLowerCase(),okx={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif"};
+    if(!okx[ext]){v("png・jpg・webp・gif の画像を選んでください");return}
+    if(f.size>SLI_MAX){v("大きすぎます(上限 "+sndKB(SLI_MAX)+")");return}
+    v("アップロードしています…");const pth="sym-"+k+"-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)+"."+(ext==="jpeg"?"jpg":ext);
+    try{const up=await c.storage.from("game-slot").upload(pth,f,{contentType:okx[ext]});if(up.error)throw up.error;
+      const nm={...sm,[k]:pth};try{await O("gacha_slot_syms",JSON.stringify(nm))}catch(e2){try{await c.storage.from("game-slot").remove([pth])}catch{}throw e2}
+      if(sm[k]){try{await c.storage.from("game-slot").remove([sm[k]])}catch{}}
+      v("入れました");gmSlot()}
+    catch(e){v("アップロードできませんでした: "+(e&&(e.message||e.error)||"")+(/bucket|not found|404/i.test(String(e&&e.message))?"(SQL schema_patch_game_slot.sql の実行が必要です)":""))}};
+  const symDel=async k=>{try{const nm={...sm};const old=nm[k];delete nm[k];await O("gacha_slot_syms",JSON.stringify(nm));if(old){try{await c.storage.from("game-slot").remove([old])}catch{}}v("もどしました");gmSlot()}catch(e){v("もどせませんでした")}};
+  const back2=()=>{d("#main").onclick=e=>{const b=e.target.closest("[data-gmv]");if(b){GMV=b.dataset.gmv;C.game();return}const u=e.target.closest("[data-su]");if(u){symUp(u.dataset.su);return}const x=e.target.closest("[data-sd]");x&&symDel(x.dataset.sd)}};
   q(`${gmChips("slot")}<h2>スロット演出(ガチャ)</h2>
 <p class="mut small">ガチャで、レバーを引くとリールが回り、自動で止まります。「7」が3つそろうと、SR以上が確定です(出る確率は、これまでの提供割合のまま変わりません。出た結果に合わせて、出目を見せています)。SR以上が出たとき、ときどき、ハズレ目で止まったあとに、スロットの画面から暗転して、下の動画が最後まで流れ、フラッシュのあとに、キャラが出る逆転の演出になります(動画は、いつも音つきで流れ、タップではとばせません。長さは、何秒でも、最後まで流します)。キャラを見終わってタップすると、ガチャの画面にもどります。ガチャの演出は、すべて、このスロットになります。</p>
 <div class="card" style="padding:12px;margin-top:10px"><b>逆転ムービー(mp4)</b>
@@ -688,8 +704,11 @@ ${vp?`<div style="margin-top:8px"><video id="slV" src="${o(vurl)}" controls play
 <p class="small mut" style="margin:6px 0 0">mp4(H.264)の動画を、1つ入れられます。上限は ${sndKB(SLV_MAX)} です。逆転のときだけ読み込まれるので、通信量を使います。3〜6MB以内、横幅は 1280px 以下がおすすめです(長い動画は、そのぶん、読み込みに時間がかかります。音も、いっしょに流れます)。権利のある動画だけを使ってください。</p></div>
 <div class="card" style="padding:12px;margin-top:10px"><b>逆転の出やすさ</b>
 <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><label class="small grow" style="min-width:220px">SR以上が出たとき、逆転にする割合 <input type="range" id="slR" min="0" max="100" step="5" value="${rev}" style="width:160px;vertical-align:middle"> <b id="slRv">${rev}%</b></label><button class="btn pri" id="slSave" type="button">保存</button></div>
-<p class="small mut" style="margin:6px 0 0">のこりは、そのまま「777」で見せます。0%にすると、逆転は出ません。SR以上が出る確率そのものは、変わりません。</p></div>`);
-  back();
+<p class="small mut" style="margin:6px 0 0">のこりは、そのまま「777」で見せます。0%にすると、逆転は出ません。SR以上が出る確率そのものは、変わりません。</p></div>
+<div class="card" style="padding:12px;margin-top:10px"><b>出目のイラスト(数字・食べもの)</b>
+<p class="small mut" style="margin:4px 0 8px">リールに出る絵を、1つずつ、入れかえられます。「7(あたりの絵)」を入れかえても、「その絵が3つそろうとSR以上が確定」というきまりは、そのままです(その絵が、あたりの絵になります)。正方形に近い、背景がすきとおった png(200〜400px くらい)がおすすめです。上限は ${sndKB(SLI_MAX)} です。「もどす」を押すと、はじめから入っている絵にもどります。</p>
+${SLS.map(([k,nm])=>`<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(128,128,128,.25)"><div style="width:56px;height:56px;flex:none;background:#fffaf0;border-radius:8px;display:grid;place-items:center">${sm[k]?`<img src="${o(spub(sm[k]))}" alt="" style="max-width:48px;max-height:48px">`:`<svg viewBox="0 0 64 64" width="48" height="48">${SLS_SYM[k]}</svg>`}</div><div class="grow" style="min-width:150px"><b>${nm}</b><div class="small mut">${sm[k]?"入れかえずみ":"はじめから入っている絵"}</div></div><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-sf="${k}" style="max-width:200px"><button class="btn sm" data-su="${k}" type="button">入れる</button>${sm[k]?`<button class="btn sm bad" data-sd="${k}" type="button">もどす</button>`:""}</div>`).join("")}</div>`);
+  back2();
   d("#slR").oninput=()=>{d("#slRv").textContent=d("#slR").value+"%"};
   d("#slSave").onclick=async()=>{try{await O("gacha_slot_rev",Math.round(d("#slR").value));v("保存しました")}catch(e){v("保存できませんでした: "+(e&&e.message||""))}};
   d("#slUp").onclick=async()=>{const f=d("#slF").files[0];if(!f){v("ファイルを選んでください");return}
